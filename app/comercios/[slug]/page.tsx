@@ -1,10 +1,8 @@
 import { notFound } from 'next/navigation'
-import { unstable_cache } from 'next/cache'
 import { Metadata } from 'next'
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
 import { schemaItemList } from '@/lib/schema'
-import { COMMERCE_DETAIL_TAG, commerceAuxTag } from '@/lib/cache/detailCache'
 import { getCachedCommerceBySlug } from '@/lib/cache/detailFetchers'
 import DetailPageShell from '@/app/components/DetailPageShell'
 import EntityPromoGrid from '@/app/components/EntityPromoGrid'
@@ -53,50 +51,13 @@ async function getCommercePromos(commerceId: string, filters: PromoFilters = {})
   })
 }
 
-// Las 2 funciones de abajo no tienen tag por comercio (solo COMMERCE_DETAIL_TAG,
-// de dominio), así que invalidar por slug de promo/comercio nunca las
-// alcanzaba — dependían solo del TTL. Fix: factory por commerceSlug, igual
-// patrón que makeGetCommerceBySlug en lib/cache/detailFetchers.ts — un
-// unstable_cache nuevo por slug, con el tag commerce-aux:<slug> ya armado
-// (unstable_cache exige un array de tags estático, no puede depender del
-// resultado). Next.js dedupea por keyParts + argumentos reales, así que
-// llamar a la factory de nuevo con el mismo slug reusa la misma entrada.
-const makeGetCommercePromos = (commerceSlug: string) => unstable_cache(
-  async (commerceId: string) => getCommercePromos(commerceId, {}),
-  ['commerce-detail-promos', commerceSlug],
-  { tags: [COMMERCE_DETAIL_TAG, commerceAuxTag(commerceSlug)], revalidate: 604800 },
-)
-
-// Bancos/billeteras con al menos una promo activa de este comercio, para
-// popular el buscador multiselección del sidebar.
-const makeGetCommerceEntities = (commerceSlug: string) => unstable_cache(
-  async (commerceId: string) => {
-    const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0)
-    const baseWhere = {
-      status: 'ACTIVE' as const,
-      commerceId,
-      OR: [{ validUntil: null }, { validUntil: { gte: startOfToday } }],
-    }
-    const [banks, wallets] = await Promise.all([
-      prisma.bank.findMany({
-        where: { active: true, promoRequirements: { some: { promo: baseWhere, bankId: { not: null } } } },
-        select: { id: true, name: true, slug: true, logoUrl: true },
-        orderBy: { name: 'asc' },
-      }),
-      prisma.wallet.findMany({
-        where: { active: true, promoRequirements: { some: { promo: baseWhere, walletId: { not: null } } } },
-        select: { id: true, name: true, slug: true, logoUrl: true },
-        orderBy: { name: 'asc' },
-      }),
-    ])
-    return [
-      ...banks.map(b => ({ ...b, type: 'bank' as const })),
-      ...wallets.map(w => ({ ...w, type: 'wallet' as const })),
-    ]
-  },
-  ['commerce-detail-entities', commerceSlug],
-  { tags: [COMMERCE_DETAIL_TAG, commerceAuxTag(commerceSlug)], revalidate: 604800 },
-)
+// Experimento A3 (ver plan-consolidacion-cache-detalle.md): la ficha del
+// comercio, la lista de promos (sin filtros) y las entidades del sidebar ahora
+// vienen fusionadas en UNA sola entrada de unstable_cache —
+// makeGetCommerceBySlug en lib/cache/detailFetchers.ts, que devuelve
+// { commerce, promos, entities }. Sin cambios de invalidación:
+// invalidateCommerceDetailBySlugs ya revalida commerceDetailIdTag Y
+// commerceAuxTag para el mismo slug.
 
 const DAYS_LABELS: Record<number, string> = {
   127: 'Todos los días',
@@ -124,7 +85,8 @@ function discountLabel(req: { discountType: string; discountValue: number | null
 }
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
-  const commerce = await getCachedCommerceBySlug(params.slug)
+  const bundle = await getCachedCommerceBySlug(params.slug)
+  const commerce = bundle?.commerce
   if (!commerce) return { title: 'Comercio no encontrado — PromoAR' }
 
   const title = `Promos y descuentos en ${commerce.name} | PromoAR`
@@ -161,20 +123,19 @@ export async function generateStaticParams() {
 }
 
 export default async function CommercePage({ params, searchParams }: { params: { slug: string }, searchParams: { cats?: string; entities?: string } }) {
-  const commerce = await getCachedCommerceBySlug(params.slug)
+  const bundle = await getCachedCommerceBySlug(params.slug)
 
-  if (!commerce || !commerce.active) notFound()
+  if (!bundle || !bundle.commerce || !bundle.commerce.active) notFound()
+  const { commerce } = bundle
 
   const catSlugs = searchParams.cats ? searchParams.cats.split(',').filter(Boolean) : []
   const entitySlugs = searchParams.entities ? searchParams.entities.split(',').filter(Boolean) : []
   const hasFilters = catSlugs.length > 0 || entitySlugs.length > 0
 
-  const [promos, commerceEntities] = await Promise.all([
-    hasFilters
-      ? getCommercePromos(commerce.id, { catSlugs, entitySlugs })
-      : makeGetCommercePromos(commerce.slug)(commerce.id),
-    makeGetCommerceEntities(commerce.slug)(commerce.id),
-  ])
+  const promos = hasFilters
+    ? await getCommercePromos(commerce.id, { catSlugs, entitySlugs })
+    : bundle.promos
+  const commerceEntities = bundle.entities
 
   const bestPromo = promos[0]
   const bestReq = bestPromo?.requirements[0]

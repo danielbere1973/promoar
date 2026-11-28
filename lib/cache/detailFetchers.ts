@@ -1,7 +1,7 @@
 import { cache } from 'react'
 import { unstable_cache } from 'next/cache'
 import { prisma } from '@/lib/prisma'
-import { PROMO_DETAIL_TAG, promoDetailIdTag, COMMERCE_DETAIL_TAG, commerceDetailIdTag } from '@/lib/cache/detailCache'
+import { PROMO_DETAIL_TAG, promoDetailIdTag, COMMERCE_DETAIL_TAG, commerceDetailIdTag, commerceAuxTag } from '@/lib/cache/detailCache'
 
 // Extraído de app/promos/[slug]/page.tsx y app/comercios/[slug]/page.tsx (antes
 // acopladas al page.tsx de cada ruta) para que app/api/internal/warm-detail/route.ts
@@ -50,21 +50,151 @@ export const getCachedPromoBySlug = cache(async (slug: string) => {
   return makeGetPromoBySlug(slug)(slug)
 })
 
-// Mismo patrón que makeGetPromoBySlug, para app/comercios/[slug]/page.tsx.
+// Experimento A3: branches + other-promos + related-commerces (antes 3
+// unstable_cache separados en app/promos/[slug]/page.tsx, cada uno tageado con
+// [PROMO_DETAIL_TAG, commerceAuxTag(commerceSlug)]) se fusionan en UNA sola
+// entrada con el mismo tag compuesto. La ficha de la promo (makeGetPromoBySlug
+// arriba) queda sin cambios — solo se conoce el commerceSlug/categoryId DESPUÉS
+// de resolver la promo, así que esta entrada se pide por separado, recién
+// después de tener `promo`.
+//
+// invalidatePromoDetailBySlugs(slugs, { commerceSlugs }) ya revalida
+// commerceAuxTag(commerceSlug) para cada comercio afectado — cubre esta entrada
+// fusionada sin tocar la firma de esa función.
+export function makeGetPromoAuxBundle(commerceSlug: string) {
+  return unstable_cache(
+    async (commerceId: string, excludePromoId: string, excludeCategoryId: string) => {
+      if (process.env.NODE_ENV === 'production') console.log(`[cache-miss] promo-aux-bundle ${commerceSlug}`)
+      const [branches, otherPromos, relatedPool] = await Promise.all([
+        prisma.commerceBranch.findMany({
+          where: { commerceId },
+          take: 1,
+        }),
+        prisma.promo.findMany({
+          where: { commerceId, status: 'ACTIVE', id: { not: excludePromoId } },
+          include: {
+            requirements: {
+              include: { bank: true, wallet: true },
+              orderBy: { discountValue: 'desc' },
+              take: 1,
+            },
+          },
+          orderBy: { maxDiscountPct: 'desc' },
+          take: 6,
+        }),
+        prisma.commerce.findMany({
+          where: {
+            defaultCategoryId: { not: excludeCategoryId },
+            id: { not: commerceId },
+            activePromoCount: { gt: 0 },
+          },
+          select: {
+            slug: true,
+            name: true,
+            logoUrl: true,
+            defaultCategory: { select: { name: true, icon: true } },
+            promos: {
+              where: { status: 'ACTIVE' },
+              select: { requirements: { orderBy: { discountValue: 'desc' }, take: 1, select: { discountValue: true, discountType: true } } },
+              orderBy: [{ isCSIOnly: 'asc' }, { maxDiscountPct: 'desc' }],
+              take: 1,
+            },
+          },
+          orderBy: { activePromoCount: 'desc' },
+          take: 40,
+        }),
+      ])
+
+      const relatedCommerces = relatedPool
+        .filter(c => c.promos[0]?.requirements[0])
+        .sort((a, b) => (b.promos[0].requirements[0].discountValue ?? 0) - (a.promos[0].requirements[0].discountValue ?? 0))
+        .slice(0, 8)
+
+      return { branches, otherPromos, relatedCommerces }
+    },
+    ['promo-aux-bundle', commerceSlug],
+    { tags: [PROMO_DETAIL_TAG, commerceAuxTag(commerceSlug)], revalidate: 604800 },
+  )
+}
+
+// Experimento A3 (ver plan-consolidacion-cache-detalle.md): antes, la ficha del
+// comercio, la lista de promos (sin filtros de usuario) y las entidades del
+// sidebar eran 3 entradas de unstable_cache separadas (ficha acá +
+// makeGetCommercePromos/makeGetCommerceEntities en app/comercios/[slug]/page.tsx).
+// Se fusionan en UNA sola entrada — misma invalidación de siempre
+// (invalidateCommerceDetailBySlugs ya revalida commerceDetailIdTag Y
+// commerceAuxTag para el mismo slug, así que cubre esta entrada fusionada sin
+// cambios). La lista de promos usa `select` (no `include`) + `take: 60` para
+// no inflar el tamaño de la entrada en comercios con cientos de promos activas
+// (ej. Coto) — variante A del plan.
+//
+// `hasFilters` (catSlugs/entitySlugs por querystring) sigue sin cachear: ese
+// camino ya usaba una query sin cache aparte en el page.tsx, sin cambios acá.
 export function makeGetCommerceBySlug(slug: string) {
   return unstable_cache(
     async (slug: string) => {
       if (process.env.NODE_ENV === 'production') console.log(`[cache-miss] comercio-detail ${slug}`)
-      return prisma.commerce.findUnique({
+      const commerce = await prisma.commerce.findUnique({
         where: { slug },
         include: {
           defaultCategory: true,
           _count: { select: { branches: true } },
         },
       }).catch(() => null)
+      if (!commerce) return null
+
+      const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0)
+      const activeWhere = {
+        commerceId: commerce.id,
+        status: 'ACTIVE' as const,
+        OR: [{ validUntil: null }, { validUntil: { gte: startOfToday } }],
+      }
+
+      const [promos, banks, wallets] = await Promise.all([
+        prisma.promo.findMany({
+          where: activeWhere,
+          select: {
+            id: true, slug: true, title: true, validDays: true, validDaysNote: true,
+            specificDates: true, salesChannel: true,
+            maxDiscountPct: true, isCSIOnly: true,
+            category: { select: { name: true, icon: true, color: true, slug: true } },
+            requirements: {
+              select: {
+                id: true, discountType: true, discountValue: true, nxmN: true, nxmM: true,
+                cap: true, capUnlimited: true, capPeriod: true, minPurchase: true,
+                paymentChannel: true, cardType: true,
+                bank: { select: { name: true, slug: true, logoUrl: true } },
+                wallet: { select: { name: true, slug: true, logoUrl: true } },
+                cardNetwork: { select: { name: true, slug: true } },
+                cardSegmentRef: { select: { name: true } },
+              },
+              orderBy: { discountValue: 'desc' },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 60,
+        }),
+        prisma.bank.findMany({
+          where: { active: true, promoRequirements: { some: { promo: activeWhere, bankId: { not: null } } } },
+          select: { id: true, name: true, slug: true, logoUrl: true },
+          orderBy: { name: 'asc' },
+        }),
+        prisma.wallet.findMany({
+          where: { active: true, promoRequirements: { some: { promo: activeWhere, walletId: { not: null } } } },
+          select: { id: true, name: true, slug: true, logoUrl: true },
+          orderBy: { name: 'asc' },
+        }),
+      ])
+
+      const entities = [
+        ...banks.map(b => ({ ...b, type: 'bank' as const })),
+        ...wallets.map(w => ({ ...w, type: 'wallet' as const })),
+      ]
+
+      return { commerce, promos, entities }
     },
-    ['commerce-detail-by-slug'],
-    { tags: [COMMERCE_DETAIL_TAG, commerceDetailIdTag(slug)], revalidate: 2592000 },
+    ['commerce-detail-bundle'],
+    { tags: [COMMERCE_DETAIL_TAG, commerceDetailIdTag(slug), commerceAuxTag(slug)], revalidate: 604800 },
   )
 }
 
