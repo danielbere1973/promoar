@@ -6,7 +6,7 @@ import { ThemeProvider } from 'next-themes'
 export default function Providers({ children, session }: { children: React.ReactNode, session?: Session | null }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} storageKey="theme-preference">
-      <SessionProvider session={session}>{children}</SessionProvider>
+      <SessionProvider session={session} refetchOnWindowFocus={false}>{children}</SessionProvider>
     </ThemeProvider>
   )
 }
