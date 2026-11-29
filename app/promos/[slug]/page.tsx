@@ -11,7 +11,7 @@ import DetailSidebar from './DetailSidebar'
 import DetailCTA from './DetailCTA'
 import { schemaOffer } from '@/lib/schema'
 import { PROMO_DETAIL_TAG } from '@/lib/cache/detailCache'
-import { getCachedPromoBySlug, makeGetPromoAuxBundle } from '@/lib/cache/detailFetchers'
+import { getCachedPromoBySlug, getCachedPromoAuxBundle } from '@/lib/cache/detailFetchers'
 import { getPromoScope } from '@/lib/utils/promoScope'
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://promoar.com.ar'
@@ -335,7 +335,7 @@ export default async function PromoDetailPage({ params }: { params: { slug: stri
   }
 
   const { branches, otherPromos: otherPromosRaw, relatedCommerces: relatedCommercesRaw } =
-    await makeGetPromoAuxBundle(promo.commerce.slug)(promo.commerce.id, promo.id, promo.category.id)
+    await getCachedPromoAuxBundle(promo.commerce.slug, promo.commerce.id, promo.id, promo.category.id)
 
   const specificDates: string[] = promo.specificDates ? JSON.parse(promo.specificDates) : []
   const reqs = promo.requirements
