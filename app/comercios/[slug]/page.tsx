@@ -1,55 +1,17 @@
 import { notFound } from 'next/navigation'
 import { Metadata } from 'next'
 import Link from 'next/link'
+import { Suspense } from 'react'
 import { prisma } from '@/lib/prisma'
 import { schemaItemList } from '@/lib/schema'
 import { getCachedCommerceBySlug } from '@/lib/cache/detailFetchers'
 import DetailPageShell from '@/app/components/DetailPageShell'
 import EntityPromoGrid from '@/app/components/EntityPromoGrid'
+import CommercePromosSection from './CommercePromosSection'
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://promoar.com.ar'
 
 export const revalidate = false
-
-type PromoFilters = { catSlugs?: string[]; entitySlugs?: string[] }
-
-async function getCommercePromos(commerceId: string, filters: PromoFilters = {}) {
-  const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0)
-  const extraWhere: any = {}
-  if (filters.catSlugs?.length) extraWhere.category = { slug: { in: filters.catSlugs } }
-  if (filters.entitySlugs?.length) {
-    extraWhere.requirements = {
-      some: {
-        OR: [
-          { bank: { slug: { in: filters.entitySlugs } } },
-          { wallet: { slug: { in: filters.entitySlugs } } },
-        ],
-      },
-    }
-  }
-
-  return prisma.promo.findMany({
-    where: {
-      commerceId,
-      status: 'ACTIVE',
-      OR: [{ validUntil: null }, { validUntil: { gte: startOfToday } }],
-      ...extraWhere,
-    },
-    include: {
-      category: { select: { name: true, icon: true, color: true, slug: true } },
-      requirements: {
-        include: {
-          bank: { select: { name: true, slug: true, logoUrl: true } },
-          wallet: { select: { name: true, slug: true, logoUrl: true } },
-          cardNetwork: { select: { name: true, slug: true } },
-          cardSegmentRef: { select: { name: true } },
-        },
-        orderBy: { discountValue: 'desc' },
-      },
-    },
-    orderBy: { createdAt: 'desc' },
-  })
-}
 
 // Experimento A3 (ver plan-consolidacion-cache-detalle.md): la ficha del
 // comercio, la lista de promos (sin filtros) y las entidades del sidebar ahora
@@ -58,6 +20,14 @@ async function getCommercePromos(commerceId: string, filters: PromoFilters = {})
 // { commerce, promos, entities }. Sin cambios de invalidación:
 // invalidateCommerceDetailBySlugs ya revalida commerceDetailIdTag Y
 // commerceAuxTag para el mismo slug.
+//
+// Porteado de experiment/cdn-cache-static-detail (26/11/2026): esta página ya
+// NO lee searchParams.cats/entities en el server — eso forzaba dynamic
+// rendering en TODA la ruta (Next.js descarta el prerender estático, incluso
+// el de build-time para los comercios del top-150, apenas una página lee
+// searchParams como prop). El filtro por cats/entities se hizo 100% cliente,
+// ver CommercePromosSection. El server siempre trae el set completo (cacheado
+// por getCachedCommerceBySlug) y lo agrupa por categoría una sola vez acá.
 
 const DAYS_LABELS: Record<number, string> = {
   127: 'Todos los días',
@@ -82,6 +52,41 @@ function discountLabel(req: { discountType: string; discountValue: number | null
     case 'FIXED_AMOUNT':         return `$${v.toLocaleString('es-AR')} de descuento`
     default: return `${v}%`
   }
+}
+
+type CategoryGroup = { name: string; slug: string; icon: string; color: string; promos: any[] }
+
+// Fallback server-rendered del <Suspense> que envuelve CommercePromosSection
+// (cliente). Debe ser visualmente idéntico al estado "sin filtros" de ese
+// componente — es lo que ve un crawler o un visitante sin JS, y es lo único
+// que queda en el HTML estático/SSR mientras el bundle del cliente no
+// hidrató. Nunca filtra: la grilla completa es justamente el requisito SEO
+// de esta rama (ver plan-consolidacion-cache-detalle.md).
+function UnfilteredPromosGrid({ categories, totalCount }: { categories: CategoryGroup[]; totalCount: number }) {
+  return (
+    <div className="space-y-8">
+      <p className="text-xs font-black text-gray-400 uppercase tracking-widest -mb-4">
+        {totalCount} {totalCount === 1 ? 'promo activa' : 'promos activas'}
+      </p>
+
+      {totalCount === 0 && (
+        <div className="bg-white rounded-2xl border border-gray-100 px-5 py-8 text-center">
+          <p className="text-gray-400 text-sm">No hay promos activas en este momento.</p>
+        </div>
+      )}
+
+      {categories.map(cat => (
+        <section key={cat.name} id={`cat-${cat.name.toLowerCase().replace(/\s+/g, '-')}`}>
+          <div className="flex items-center gap-2 mb-3">
+            <span>{cat.icon}</span>
+            <h2 className="text-sm font-black text-gray-700">{cat.name}</h2>
+            <span className="text-xs text-gray-400">({cat.promos.length})</span>
+          </div>
+          <EntityPromoGrid promos={cat.promos as any} />
+        </section>
+      ))}
+    </div>
+  )
 }
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
@@ -122,19 +127,13 @@ export async function generateStaticParams() {
   return commerces.filter(c => c.slug.trim() !== '').map(c => ({ slug: c.slug }))
 }
 
-export default async function CommercePage({ params, searchParams }: { params: { slug: string }, searchParams: { cats?: string; entities?: string } }) {
+export default async function CommercePage({ params }: { params: { slug: string } }) {
   const bundle = await getCachedCommerceBySlug(params.slug)
 
   if (!bundle || !bundle.commerce || !bundle.commerce.active) notFound()
   const { commerce } = bundle
 
-  const catSlugs = searchParams.cats ? searchParams.cats.split(',').filter(Boolean) : []
-  const entitySlugs = searchParams.entities ? searchParams.entities.split(',').filter(Boolean) : []
-  const hasFilters = catSlugs.length > 0 || entitySlugs.length > 0
-
-  const promos = hasFilters
-    ? await getCommercePromos(commerce.id, { catSlugs, entitySlugs })
-    : bundle.promos
+  const promos = bundle.promos
   const commerceEntities = bundle.entities
 
   const bestPromo = promos[0]
@@ -267,27 +266,26 @@ export default async function CommercePage({ params, searchParams }: { params: {
       </div>
 
       {/* ── Promos ── */}
-      <div className="max-w-2xl mx-auto px-4 py-6 space-y-8">
-        <p className="text-xs font-black text-gray-400 uppercase tracking-widest -mb-4">
-          {promos.length} {promos.length === 1 ? 'promo activa' : 'promos activas'}
-        </p>
-
-        {promos.length === 0 && (
-          <div className="bg-white rounded-2xl border border-gray-100 px-5 py-8 text-center">
-            <p className="text-gray-400 text-sm">No hay promos activas en este momento.</p>
-          </div>
-        )}
-
-        {categories.map(cat => (
-          <section key={cat.name} id={`cat-${cat.name.toLowerCase().replace(/\s+/g, '-')}`}>
-            <div className="flex items-center gap-2 mb-3">
-              <span>{cat.icon}</span>
-              <h2 className="text-sm font-black text-gray-700">{cat.name}</h2>
-              <span className="text-xs text-gray-400">({cat.promos.length})</span>
-            </div>
-            <EntityPromoGrid promos={cat.promos as any} />
-          </section>
-        ))}
+      {/* Porteado de experiment/cdn-cache-static-detail (26/11/2026), con un
+          cambio respecto del original: ahí el fallback era `null` — acá el
+          fallback renderiza del lado servidor la MISMA grilla sin filtros
+          (ver UnfilteredPromosGrid abajo), para que el HTML estático/SSR
+          siempre incluya el listado completo de promos (SEO + no-JS), y
+          CommercePromosSection (cliente) la reemplace solo si hay JS
+          disponible para leer ?cats=/?entities= de la URL. */}
+      <div className="max-w-2xl mx-auto px-4 py-6">
+        <Suspense fallback={<UnfilteredPromosGrid categories={categories} totalCount={promos.length} />}>
+          <CommercePromosSection
+            categories={categories.map(cat => ({
+              name: cat.name,
+              slug: cat.slug,
+              icon: cat.icon,
+              color: cat.color,
+              anchor: `cat-${cat.name.toLowerCase().replace(/\s+/g, '-')}`,
+              promos: cat.promos,
+            }))}
+          />
+        </Suspense>
       </div>
 
       {/* ── CTA ── */}

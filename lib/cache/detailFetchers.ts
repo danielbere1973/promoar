@@ -153,16 +153,10 @@ export function makeGetCommerceBySlug(slug: string) {
       const [promos, banks, wallets] = await Promise.all([
         prisma.promo.findMany({
           where: activeWhere,
-          select: {
-            id: true, slug: true, title: true, validDays: true, validDaysNote: true,
-            specificDates: true, salesChannel: true,
-            maxDiscountPct: true, isCSIOnly: true,
+          include: {
             category: { select: { name: true, icon: true, color: true, slug: true } },
             requirements: {
-              select: {
-                id: true, discountType: true, discountValue: true, nxmN: true, nxmM: true,
-                cap: true, capUnlimited: true, capPeriod: true, minPurchase: true,
-                paymentChannel: true, cardType: true,
+              include: {
                 bank: { select: { name: true, slug: true, logoUrl: true } },
                 wallet: { select: { name: true, slug: true, logoUrl: true } },
                 cardNetwork: { select: { name: true, slug: true } },
