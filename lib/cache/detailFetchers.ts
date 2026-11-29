@@ -1,7 +1,38 @@
-import { cache } from 'react'
 import { unstable_cache } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { PROMO_DETAIL_TAG, promoDetailIdTag, COMMERCE_DETAIL_TAG, commerceDetailIdTag, commerceAuxTag } from '@/lib/cache/detailCache'
+
+// Logs de producción (29/11/2026) muestran [cache-miss] duplicado para las 3
+// entradas (promo-detail, promo-aux-bundle, comercio-detail) DENTRO del mismo
+// requestId de Vercel, a veces con timestamp idéntico al milisegundo — ej.
+// comercio-detail supermercados-lec x2 en el mismo request. cache() de React
+// (ver node_modules/next/dist/compiled/react/cjs/react.development.js,
+// cache$1: busca por identidad de función en un Map vía
+// ReactCurrentCache.current.getCacheForType) solo dedupea si ambas llamadas
+// comparten el mismo dispatcher activo en ReactCurrentCache — generateMetadata
+// se resuelve "eager" (ver node_modules/next/dist/lib/metadata/resolve-metadata.js,
+// collectMetadataExportPreloading: llama cada generateMetadata de forma
+// concurrente y guarda el resolver) y puede no compartir el mismo dispatcher
+// que el render del componente de página — un thread sin resolver de Vercel
+// Community (next@14.1.0) reporta el mismo síntoma (getItem logueado 2 veces
+// en layout+page) sin causa confirmada. En vez de perseguir la causa exacta
+// dentro del runtime de React/Next (código minificado, sin acceso al backend
+// de FetchCache), se reemplaza cache() por un Map manual de promesas en
+// vuelo, keyado por nombre+args — dedupea sin importar cuántas veces ni desde
+// qué fase del render se llame, mientras las llamadas se pisen en el tiempo.
+// Entradas se autoeliminan al resolver (OK u error), así que el Map nunca
+// crece sin límite aunque haya tráfico concurrente a slugs distintos.
+const inFlight = new Map<string, Promise<unknown>>()
+
+function dedupeInFlight<T>(key: string, run: () => Promise<T>): Promise<T> {
+  const existing = inFlight.get(key)
+  if (existing) return existing as Promise<T>
+  const promise = run().finally(() => {
+    inFlight.delete(key)
+  })
+  inFlight.set(key, promise)
+  return promise
+}
 
 // Extraído de app/promos/[slug]/page.tsx y app/comercios/[slug]/page.tsx (antes
 // acopladas al page.tsx de cada ruta) para que app/api/internal/warm-detail/route.ts
@@ -44,11 +75,10 @@ export function makeGetPromoBySlug(slug: string) {
   )
 }
 
-// cache() de React dedupea esta llamada DENTRO de un mismo request — ver el
-// comentario original en app/promos/[slug]/page.tsx para el detalle completo.
-export const getCachedPromoBySlug = cache(async (slug: string) => {
-  return makeGetPromoBySlug(slug)(slug)
-})
+// Dedup manual en vez de cache() de React — ver comentario arriba de inFlight.
+export function getCachedPromoBySlug(slug: string) {
+  return dedupeInFlight(`promo-detail:${slug}`, () => makeGetPromoBySlug(slug)(slug))
+}
 
 // Experimento A3: branches + other-promos + related-commerces (antes 3
 // unstable_cache separados en app/promos/[slug]/page.tsx, cada uno tageado con
@@ -114,6 +144,17 @@ export function makeGetPromoAuxBundle(commerceSlug: string) {
     },
     ['promo-aux-bundle', commerceSlug],
     { tags: [PROMO_DETAIL_TAG, commerceAuxTag(commerceSlug)], revalidate: 604800 },
+  )
+}
+
+// Dedup manual en vez de cache() de React. El bundle auxiliar solo se pide una
+// vez desde app/promos/[slug]/page.tsx (no desde generateMetadata), pero el
+// propio componente de página puede ejecutarse más de una vez por request (RSC
+// payload + HTML) — igual necesita dedupe para no pagar 2 cache-miss por hit.
+export function getCachedPromoAuxBundle(commerceSlug: string, commerceId: string, excludePromoId: string, excludeCategoryId: string) {
+  return dedupeInFlight(
+    `promo-aux-bundle:${commerceSlug}:${commerceId}:${excludePromoId}:${excludeCategoryId}`,
+    () => makeGetPromoAuxBundle(commerceSlug)(commerceId, excludePromoId, excludeCategoryId),
   )
 }
 
@@ -192,6 +233,7 @@ export function makeGetCommerceBySlug(slug: string) {
   )
 }
 
-export const getCachedCommerceBySlug = cache(async (slug: string) => {
-  return makeGetCommerceBySlug(slug)(slug)
-})
+// Dedup manual en vez de cache() de React — ver comentario arriba de inFlight.
+export function getCachedCommerceBySlug(slug: string) {
+  return dedupeInFlight(`comercio-detail:${slug}`, () => makeGetCommerceBySlug(slug)(slug))
+}
