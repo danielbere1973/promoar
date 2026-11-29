@@ -103,6 +103,61 @@ describe('alwaysBySlug — nunca cae al fallback global (ver incidente 25/11/202
   })
 })
 
+describe('A3 — fusión de entradas de detalle (ver plan-consolidacion-cache-detalle.md)', () => {
+  it('invalidateCommerceDetailBySlugs alcanza el tag del commerce-detail-bundle fusionado (ficha+promos+entities)', async () => {
+    // El bundle fusionado (makeGetCommerceBySlug) se tagea con
+    // [COMMERCE_DETAIL_TAG, commerceDetailIdTag(slug), commerceAuxTag(slug)] —
+    // invalidar por slug de comercio debe revalidar los 3, sin que el caller
+    // necesite saber que la ficha/promos/entities ahora viven en una sola entrada.
+    await invalidateCommerceDetailBySlugs(['el-manjar'])
+
+    expect(revalidateTagMock).toHaveBeenCalledWith(commerceDetailIdTag('el-manjar'))
+    expect(revalidateTagMock).toHaveBeenCalledWith(commerceAuxTag('el-manjar'))
+  })
+
+  it('invalidatePromoDetailBySlugs con commerceSlugs alcanza el tag del promo-aux-bundle fusionado (branches+otherPromos+related)', async () => {
+    // makeGetPromoAuxBundle se tagea con [PROMO_DETAIL_TAG, commerceAuxTag(commerceSlug)] —
+    // branches, otherPromos y relatedCommerces viven ahora en una sola entrada,
+    // pero invalidatePromoDetailBySlugs ya cubre ese tag vía opts.commerceSlugs
+    // sin cambios de firma.
+    await invalidatePromoDetailBySlugs(['descuento-el-manjar'], { commerceSlugs: ['el-manjar'] })
+
+    expect(revalidateTagMock).toHaveBeenCalledWith(promoDetailIdTag('descuento-el-manjar'))
+    expect(revalidateTagMock).toHaveBeenCalledWith(commerceAuxTag('el-manjar'))
+  })
+
+  it('invalidar solo la promo (sin commerceSlugs) NO toca el promo-aux-bundle del comercio — el caller debe pasar commerceSlugs', async () => {
+    await invalidatePromoDetailBySlugs(['descuento-el-manjar'])
+
+    expect(revalidateTagMock).toHaveBeenCalledWith(promoDetailIdTag('descuento-el-manjar'))
+    expect(revalidateTagMock).not.toHaveBeenCalledWith(commerceAuxTag('el-manjar'))
+  })
+
+  it('invalidar un comercio reusa el mismo commerceAuxTag que invalidar su promo con commerceSlugs — un solo tag cubre ambos bundles fusionados', async () => {
+    await invalidateCommerceDetailBySlugs(['el-manjar'])
+    const tagFromCommerceInvalidation = revalidateTagMock.mock.calls.find(c => c[0] === commerceAuxTag('el-manjar'))
+
+    revalidateTagMock.mockClear()
+
+    await invalidatePromoDetailBySlugs(['descuento-el-manjar'], { commerceSlugs: ['el-manjar'] })
+    const tagFromPromoInvalidation = revalidateTagMock.mock.calls.find(c => c[0] === commerceAuxTag('el-manjar'))
+
+    expect(tagFromCommerceInvalidation).toBeDefined()
+    expect(tagFromPromoInvalidation).toBeDefined()
+    expect(tagFromCommerceInvalidation![0]).toBe(tagFromPromoInvalidation![0])
+  })
+
+  it('alwaysBySlug:true sobre múltiples comercios invalida el commerceAuxTag de cada uno (cubre ambos bundles fusionados en bulk)', async () => {
+    const slugs = ['el-manjar', 'coto', 'jumbo']
+    await invalidateCommerceDetailBySlugs(slugs, { alwaysBySlug: true })
+
+    for (const slug of slugs) {
+      expect(revalidateTagMock).toHaveBeenCalledWith(commerceDetailIdTag(slug))
+      expect(revalidateTagMock).toHaveBeenCalledWith(commerceAuxTag(slug))
+    }
+  })
+})
+
 describe('throttle — tandas de ~25 llamadas por segundo (ver pedido 27/11/2026)', () => {
   beforeEach(() => {
     vi.useFakeTimers()

@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next'
-import { getServerSession } from 'next-auth/next'
 import { Analytics } from '@vercel/analytics/next'
 import { GoogleAnalytics } from '@next/third-parties/google'
 import Providers from './providers'
@@ -63,12 +62,36 @@ export const viewport: Viewport = {
   themeColor: '#1D3D6E',
 }
 
+// EXPERIMENTO cdn-cache-static-detail (26/11/2026, portado a A3): el root layout
+// llamaba a getServerSession() en cada request solo para precargar el estado
+// inicial de SessionProvider (next-auth/react) y evitar el parpadeo "cargando
+// sesión" al montar. getServerSession() lee la cookie de sesión vía next/headers,
+// lo que fuerza dynamic rendering en TODAS las rutas de la app sin excepción —
+// incluidas las que tienen generateStaticParams con cobertura total
+// (/bancos/[slug], /promos/categoria/[categoria]) y no solo las de cobertura
+// parcial (/promos/[slug], /comercios/[slug]). Confirmado con curl -I (next start,
+// antes/después de este fix) en los 4 casos: con getServerSession todas devuelven
+// Cache-Control: private, no-store; sin él, /promos/categoria/[categoria] pasa a
+// s-maxage cacheable — no era un problema exclusivo del fallback on-demand de los
+// slugs no pre-generados, afectaba a la app entera por igual.
+// Excepción real detectada en la misma auditoría: /bancos/[slug] sigue sirviendo
+// private, no-store incluso sin getServerSession, porque esa página lee
+// `searchParams` (page/cats/commerces/entities) directo en el componente — eso
+// por sí solo fuerza dynamic rendering en Next App Router, con o sin sesión. No es
+// un efecto de este fix ni se soluciona acá.
+// Esta es la causa raíz real de por qué ninguna página del sitio se servía desde
+// el Full Route Cache de Vercel, no el middleware (que ya evita su propio
+// getToken() en rutas públicas).
+// Fix: SessionProvider sin `session` inicial hace su propio fetch client-side a
+// /api/auth/session al montar (comportamiento estándar de next-auth/react cuando
+// no se le pasa sesión precargada) — mismo resultado final, solo con un breve
+// estado `loading` en useSession() en vez de session ya resuelta en el primer
+// render. Sin esto, ningún layout page puede ser estático.
 export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  const session = await getServerSession()
   return (
     <html lang="es" suppressHydrationWarning>
       <head>
@@ -88,7 +111,7 @@ export default async function RootLayout({
         />
       </head>
       <body>
-        <Providers session={session}>
+        <Providers>
           <PostHogProvider>
             <MLOAuthHandler />
             {children}
