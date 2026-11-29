@@ -2,6 +2,15 @@ import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
 import type { Metadata } from 'next'
 
+// Auditoría A3 (28/11/2026): esta página hace prisma.promo.count() en el server
+// en cada render. Al sacar getServerSession() de RootLayout (ver app/layout.tsx)
+// esta ruta pasó de ƒ (dinámica, recalculaba los counts en cada request) a ○
+// (estática, los counts quedarían congelados en el valor de build-time) — a
+// diferencia de la mayoría de las rutas que pasan a estáticas sin tener ningún
+// dato propio que dependa del momento. Revalidate explícito para no perder el
+// refresco periódico de "X promos activas hoy".
+export const revalidate = 3600
+
 export const metadata: Metadata = {
   title: 'PromoAR — Todas las promos de tus tarjetas, en un lugar',
   description: 'Descubrí descuentos, cuotas sin interés y reintegros de tus bancos y billeteras. Galicia, BBVA, Santander, Nación, ICBC y más de 20 entidades. Gratis.',
