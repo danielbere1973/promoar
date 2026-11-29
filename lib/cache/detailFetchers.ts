@@ -188,7 +188,7 @@ export function makeGetCommerceBySlug(slug: string) {
       return { commerce, promos, entities }
     },
     ['commerce-detail-bundle'],
-    { tags: [COMMERCE_DETAIL_TAG, commerceDetailIdTag(slug), commerceAuxTag(slug)], revalidate: 604800 },
+    { tags: [COMMERCE_DETAIL_TAG, commerceDetailIdTag(slug), commerceAuxTag(slug)], revalidate: 2592000 },
   )
 }
 
