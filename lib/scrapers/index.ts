@@ -2,7 +2,7 @@ import { Scraper } from './types';
 
 // ─── Supermercados y comercios ─────────────────────────────────────────────────
 import { CotoScraper } from './coto';
-import { DiarcoScraper } from './diarco'; // PAUSADO 1/9/2026: Diarco borró /promociones/ (redirect 307 a home vía Yoast), contenido movido a posts de blog sin página consolidada. Ver lib/scrapers/diarco.ts.
+import { DiarcoScraper } from './diarco'; // Reactivado 30/11/2026: Diarco volvió a publicar /promociones/ con la misma estructura (.e-loop-item.promocion), 60 promos detectadas en verificación manual.
 import { JumboScraper } from './jumbo';
 import { DiscoScraper } from './disco';
 import { VeaScraper } from './vea';
@@ -18,6 +18,7 @@ import { OpenpayScraper } from './openpay'; // Posnet de BBVA
 import { ClubLaNacionScraper } from './clublanacion';
 import { Clarin365Scraper } from './clarin365';
 import { PersonalPayScraper } from './personalpay';
+import { SportClubScraper } from './sportclub'; // Club de socios, API JSON directa sin WAF
 
 // ─── Tarjetas regionales ──────────────────────────────────────────────────────
 import { FavacardScraper } from './favacard';
@@ -51,7 +52,7 @@ import { ProvinciaScraper } from './provincia'; // Banco Provincia — CuentaDNI
 
 export const SUPERMERCADO_SCRAPERS: Scraper[] = [
   CotoScraper,
-  // DiarcoScraper, // PAUSADO 1/9/2026: fuente rota, ver import arriba
+  DiarcoScraper,
   JumboScraper,
   DiscoScraper,
   VeaScraper,
@@ -68,6 +69,7 @@ export const WALLET_SCRAPERS: Scraper[] = [
   ClubLaNacionScraper,
   Clarin365Scraper,
   PersonalPayScraper,
+  SportClubScraper,
 ];
 
 export const TARJETA_SCRAPERS: Scraper[] = [

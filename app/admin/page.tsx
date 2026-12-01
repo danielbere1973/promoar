@@ -219,7 +219,7 @@ interface ScraperConfig {
 const SCRAPERS_CONFIG: ScraperConfig[] = [
   // Supermercados
   { id: 'coto',            name: 'Coto',            group: 'supermercado', categoria: 'Supermercados', description: 'Supermercado — legales' },
-  { id: 'diarco',          name: 'Diarco',          group: 'supermercado', categoria: 'Supermercados', description: '⚠️ PAUSADO — Diarco borró /promociones/ (1/9/2026)' },
+  { id: 'diarco',          name: 'Diarco',          group: 'supermercado', categoria: 'Supermercados', description: 'Supermercado — legales' },
   { id: 'jumbo',           name: 'Jumbo',           group: 'supermercado', categoria: 'Supermercados', description: 'Cencosud — Playwright' },
   { id: 'disco',           name: 'Disco',           group: 'supermercado', categoria: 'Supermercados', description: 'Cencosud — Playwright' },
   { id: 'vea',             name: 'Vea',             group: 'supermercado', categoria: 'Supermercados', description: 'Cencosud — Playwright' },
@@ -240,6 +240,7 @@ const SCRAPERS_CONFIG: ScraperConfig[] = [
   { id: 'naranjax',        name: 'Naranja X',       group: 'tarjeta',      description: 'Playwright — anti-Cloudflare' },
   { id: 'cabal',           name: 'Cabal / Credicoop', group: 'tarjeta',    description: 'Playwright — días por clases CSS' },
   { id: 'favacard',        name: 'Favacard',          group: 'tarjeta',    description: 'Tarjeta regional Bs As — ~2800 comercios locales' },
+  { id: 'sportclub',       name: 'SportClub',         group: 'tarjeta',    description: 'API JSON publica, sin WAF — ~5000 beneficios' },
   // Bancos
   { id: 'brubank',         name: 'Brubank',         group: 'banco',        description: 'Webflow — cheerio · 3 planes' },
   { id: 'banco galicia',   name: 'Galicia',         group: 'banco',        description: 'React SPA — intercepción API' },
@@ -3295,6 +3296,7 @@ const SOURCE_LABELS: { label: string; value: string }[] = [
   { label: 'Santa Cruz',    value: 'bancosantacruz.com.ar' },
   { label: 'Supervielle',   value: 'supervielle.com.ar' },
   { label: 'Favacard',      value: 'promosfavacard.com.ar' },
+  { label: 'SportClub',     value: 'sportclub.com.ar' },
   { label: 'Vea',           value: 'vea.com.ar' },
   { label: 'VISA',          value: 'visa.com.ar' },
 ]
