@@ -1,20 +1,42 @@
-async function main() {
-  const res = await fetch('https://api-beneficios.prod.sportclub.com.ar/api/beneficios/nuevos-beneficios/', {
-    headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0' },
+async function getJson(url: string) {
+  const res = await fetch(url, {
+    headers: {
+      'Accept': 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      'Referer': 'https://beneficios.sportclub.com.ar/',
+      'Origin': 'https://beneficios.sportclub.com.ar',
+    },
   });
-  console.log('status:', res.status);
-  const data = await res.json();
-  console.log('tipo:', Array.isArray(data) ? 'array' : typeof data);
-  console.log('keys (si es objeto):', Array.isArray(data) ? 'n/a' : Object.keys(data));
-  const items = Array.isArray(data) ? data : (data.data ?? data.results ?? data.beneficios ?? []);
-  console.log('cantidad items:', items.length);
-  console.log('ejemplo item 0:', JSON.stringify(items[0], null, 2));
-  console.log('ejemplo item 1:', JSON.stringify(items[1], null, 2));
+  return { status: res.status, data: await res.json().catch(() => null) };
+}
 
-  // También revisar categoria-general y provincia (para mapeo)
-  const cat = await fetch('https://api-beneficios.prod.sportclub.com.ar/api/categoria-general?archivado=false&plain=true', { headers: { 'Accept': 'application/json' } });
-  console.log('\ncategoria-general status:', cat.status);
-  console.log(JSON.stringify(await cat.json(), null, 2).slice(0, 2000));
+async function main() {
+  console.log('--- categoria-general (buscando si Beneficios viene poblado) ---');
+  const cat = await getJson('https://api-beneficios.prod.sportclub.com.ar/api/categoria-general?archivado=false&plain=true');
+  console.log('status:', cat.status);
+  const cats = cat.data?.body?.categoriaGenerales ?? [];
+  console.log('cantidad categorias:', cats.length);
+  for (const c of cats) {
+    console.log(`- id=${c.id} nombre=${c.nombre} Beneficios.length=${c.Beneficios?.length ?? 'n/a'}`);
+  }
+
+  console.log('\n--- nuevos-beneficios con headers ---');
+  const nuevos = await getJson('https://api-beneficios.prod.sportclub.com.ar/api/beneficios/nuevos-beneficios/');
+  console.log(JSON.stringify(nuevos.data, null, 2).slice(0, 1500));
+
+  console.log('\n--- /api/beneficios/todos/tracking/ (visto en el log de red) ---');
+  const todos = await getJson('https://api-beneficios.prod.sportclub.com.ar/api/beneficios/todos/tracking/');
+  console.log(JSON.stringify(todos.data, null, 2).slice(0, 1500));
+
+  console.log('\n--- probar /api/beneficios (sin sufijo) ---');
+  const plain = await getJson('https://api-beneficios.prod.sportclub.com.ar/api/beneficios');
+  console.log('status:', plain.status);
+  console.log(JSON.stringify(plain.data, null, 2).slice(0, 1500));
+
+  console.log('\n--- probar /api/beneficios/todos ---');
+  const todosNoSlash = await getJson('https://api-beneficios.prod.sportclub.com.ar/api/beneficios/todos');
+  console.log('status:', todosNoSlash.status);
+  console.log(JSON.stringify(todosNoSlash.data, null, 2).slice(0, 2000));
 }
 
 main().catch(e => console.error('ERROR:', e));
