@@ -234,13 +234,13 @@ const SCRAPERS_CONFIG: ScraperConfig[] = [
   { id: 'club la nacion',  name: 'Club La Nacion',  group: 'billetera',    description: '575 beneficios — cheerio' },
   { id: 'clarín 365',     name: 'Clarín 365',      group: 'billetera',    description: '835 beneficios — API directa' },
   { id: 'personal pay',   name: 'Personal Pay',    group: 'billetera',    description: '~213 beneficios — API directa' },
+  { id: 'sportclub',       name: 'SportClub',       group: 'billetera',    description: 'Club de beneficios — API JSON pública, sin WAF — ~5000 beneficios' },
   // Tarjetas
   { id: 'visa',            name: 'VISA',            group: 'tarjeta',      description: 'Playwright — tiers Signature/Platinum/Gold/Classic' },
   { id: 'amex',            name: 'AmEx',            group: 'tarjeta',      description: 'Playwright — 7 categorías' },
   { id: 'naranjax',        name: 'Naranja X',       group: 'tarjeta',      description: 'Playwright — anti-Cloudflare' },
   { id: 'cabal',           name: 'Cabal / Credicoop', group: 'tarjeta',    description: 'Playwright — días por clases CSS' },
   { id: 'favacard',        name: 'Favacard',          group: 'tarjeta',    description: 'Tarjeta regional Bs As — ~2800 comercios locales' },
-  { id: 'sportclub',       name: 'SportClub',         group: 'tarjeta',    description: 'API JSON publica, sin WAF — ~5000 beneficios' },
   // Bancos
   { id: 'brubank',         name: 'Brubank',         group: 'banco',        description: 'Webflow — cheerio · 3 planes' },
   { id: 'banco galicia',   name: 'Galicia',         group: 'banco',        description: 'React SPA — intercepción API' },
