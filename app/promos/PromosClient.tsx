@@ -19,6 +19,7 @@ import { useHomeDecision } from '@/lib/useHomeDecision'
 import { migrateGuestProfile } from '@/lib/migrateGuestProfile'
 import { trackRecommendationEvent } from '@/lib/recommendationEvents'
 import { buildQuickSelectorOptions, filterPayloadBySelection } from '@/lib/homeQuickSelector'
+import { useOnboardingGate } from '../components/OnboardingGateContext'
 
 const PromoDetailSheet = dynamic(() => import('../components/PromoDetailSheet'), { ssr: false })
 const ProvinceSelector = dynamic(() => import('../components/ProvinceSelector'), { ssr: false })
@@ -47,6 +48,7 @@ export default function PromosClient({ children }: { children?: React.ReactNode 
   const [detailPromo, setDetailPromo] = useState<any>(null)
   const [selectedCardKey, setSelectedCardKey] = useState<string | null>(null)
   const [nearbyTarget, setNearbyTarget] = useState<{ commerceId: string; commerceName: string } | null>(null)
+  const { setProvinceSelectorDone } = useOnboardingGate()
 
   const { data, loading } = useHomeDecision(province)
 
@@ -58,6 +60,7 @@ export default function PromosClient({ children }: { children?: React.ReactNode 
       setProvince(decodeURIComponent(match[1]))
     } else {
       setShowProvinceSelector(true)
+      setProvinceSelectorDone(false)
     }
   }, [])
 
@@ -251,8 +254,12 @@ export default function PromosClient({ children }: { children?: React.ReactNode 
           onSelect={(prov: string) => {
             setProvince(prov)
             setShowProvinceSelector(false)
+            setProvinceSelectorDone(true)
           }}
-          onDismiss={() => setShowProvinceSelector(false)}
+          onDismiss={() => {
+            setShowProvinceSelector(false)
+            setProvinceSelectorDone(true)
+          }}
         />
       )}
     </div>

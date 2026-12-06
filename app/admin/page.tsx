@@ -7,6 +7,7 @@ import NotifPrefsTab from './NotifPrefsTab'
 import PendingPromosTab from './PendingPromosTab'
 import { NewsletterEditor } from './NewsletterEditor'
 import CommercesManagerView from './CommercesManagerView'
+import PopupsView from './PopupsView'
 import UserCommercesView from './UserCommercesView'
 import WarmCachePanel from './WarmCachePanel'
 import {
@@ -283,80 +284,6 @@ const BANNER_KEYS = [
   { id: 'santander', label: 'Santander' },
 ]
 
-const POPUP_KEYS = [
-  { id: 'popup_test_jumbo', label: 'Popup de prueba — Jumbo 100% (4 al 6 dic 2026)' },
-]
-
-function PopupEngagementStats() {
-  type S = { views: number; clicks: number; dismisses: number; viewsToday: number; clicksToday: number }
-  const [stats, setStats] = useState<Record<string, S>>({})
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    const today = new Date().toISOString().slice(0, 10)
-    const n = (v: string | undefined) => parseInt(v ?? '0') || 0
-    fetch('/api/admin/site-config').then(r => r.json()).then((d: Record<string, string>) => {
-      const next: Record<string, S> = {}
-      for (const p of POPUP_KEYS) {
-        next[p.id] = {
-          views: n(d[`banner_${p.id}_views_total`]),
-          clicks: n(d[`banner_${p.id}_clicks_total`]),
-          dismisses: n(d[`banner_${p.id}_dismisses_total`]),
-          viewsToday: n(d[`banner_${p.id}_views_${today}`]),
-          clicksToday: n(d[`banner_${p.id}_clicks_${today}`]),
-        }
-      }
-      setStats(next)
-    }).catch(() => {}).finally(() => setLoading(false))
-  }, [])
-
-  const pct = (a: number, b: number) => (b > 0 ? `${((a / b) * 100).toFixed(1)}%` : '—')
-
-  return (
-    <div className="mb-6 bg-white border border-gray-100 rounded-2xl p-4 sm:p-6 shadow-sm">
-      <h3 className="text-sm font-black text-indigo-900/60 uppercase tracking-widest mb-4 flex items-center gap-2">
-        <MousePointer size={16} />
-        Popups — Vistas, clics y CTR
-      </h3>
-      {loading ? (
-        <p className="text-sm text-gray-400">Cargando...</p>
-      ) : (
-        <div className="space-y-3">
-          {POPUP_KEYS.map(p => {
-            const s = stats[p.id] ?? { views: 0, clicks: 0, dismisses: 0, viewsToday: 0, clicksToday: 0 }
-            return (
-              <div key={p.id} className="bg-gray-50 p-4 rounded-xl border border-gray-100">
-                <p className="text-xs font-bold text-gray-600 mb-3">{p.label}</p>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
-                  <div>
-                    <p className="text-xl font-black text-indigo-600 leading-none">{s.views}</p>
-                    <p className="text-[10px] text-gray-400 mt-1 uppercase">Vistas (+{s.viewsToday} hoy)</p>
-                  </div>
-                  <div>
-                    <p className="text-xl font-black text-indigo-600 leading-none">{s.clicks}</p>
-                    <p className="text-[10px] text-gray-400 mt-1 uppercase">Clics (+{s.clicksToday} hoy)</p>
-                  </div>
-                  <div>
-                    <p className="text-xl font-black text-emerald-600 leading-none">{pct(s.clicks, s.views)}</p>
-                    <p className="text-[10px] text-gray-400 mt-1 uppercase">CTR</p>
-                  </div>
-                  <div>
-                    <p className="text-xl font-black text-gray-700 leading-none">{s.dismisses}</p>
-                    <p className="text-[10px] text-gray-400 mt-1 uppercase">Cerraron</p>
-                  </div>
-                  <div>
-                    <p className="text-xl font-black text-gray-700 leading-none">{pct(s.dismisses, s.views)}</p>
-                    <p className="text-[10px] text-gray-400 mt-1 uppercase">% cierre</p>
-                  </div>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
 
 function BannerClickStats() {
   const [stats, setStats] = useState<Record<string, { total: number; today: number }>>({})
@@ -462,7 +389,7 @@ function normalizeSearch(s: string): string {
 }
 
 export default function AdminPage() {
-  const [tab, setTab] = useState<'stats' | 'promos' | 'expired' | 'users' | 'entities' | 'form' | 'cleanup' | 'reports' | 'scheduler' | 'alertas' | 'pending' | 'newsletter' | 'analytics' | 'commerces-manager' | 'b2b'>('stats')
+  const [tab, setTab] = useState<'stats' | 'promos' | 'expired' | 'users' | 'entities' | 'form' | 'cleanup' | 'reports' | 'scheduler' | 'alertas' | 'pending' | 'newsletter' | 'analytics' | 'commerces-manager' | 'b2b' | 'popups'>('stats')
   const [subTab, setSubTab] = useState<string>('') // Para rubros en promos o sub-entidades
   const [entities, setEntities] = useState<Entities | null>(null)
   const [promos, setPromos] = useState<PromoFull[]>([])
@@ -1128,6 +1055,9 @@ export default function AdminPage() {
         <TabButton active={tab === 'b2b'} icon={Building2} onClick={() => setTab('b2b')}>
           Portal B2B
         </TabButton>
+        <TabButton active={tab === 'popups'} icon={MousePointer} onClick={() => setTab('popups')}>
+          Popups
+        </TabButton>
         <TabButton active={tab === 'expired'} icon={RefreshCw} onClick={() => setTab('expired')}>
           Expiradas
         </TabButton>
@@ -1211,7 +1141,6 @@ export default function AdminPage() {
 
             {/* Banner EM — clicks */}
             <BannerClickStats />
-            <PopupEngagementStats />
 
             {/* MercadoLibre OAuth */}
             <div className="mb-6 bg-white border border-gray-100 rounded-2xl p-4 shadow-sm">
@@ -1263,6 +1192,11 @@ export default function AdminPage() {
         {/* 🔹 TAB PORTAL B2B 🔹 */}
         {tab === 'b2b' && (
           <UserCommercesView />
+        )}
+
+        {/* 🔹 TAB POPUPS 🔹 */}
+        {tab === 'popups' && (
+          <PopupsView />
         )}
 
         {/* Alerts */}

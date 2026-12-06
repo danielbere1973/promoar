@@ -971,6 +971,67 @@ model SiteConfig {
   @@map("site_config")
 }
 
+enum PopupMode {
+  CARD
+  IMAGE
+}
+
+enum PopupFrequency {
+  ALWAYS
+  SESSION
+  COOLDOWN
+  ONCE_EVER
+}
+
+enum PopupTargetType {
+  NONE
+  CATEGORY
+  KEYWORD
+}
+
+model Popup {
+  id       String   @id @default(cuid())
+  name     String
+  active   Boolean  @default(true)
+  priority Int      @default(0)
+  startsAt DateTime?
+  endsAt   DateTime?
+
+  paths String[]
+
+  frequency     PopupFrequency @default(COOLDOWN)
+  cooldownHours Int?
+
+  targetType   PopupTargetType @default(NONE)
+  categorySlug String?
+  keyword      String?
+
+  mode PopupMode @default(CARD)
+  href String
+
+  imageSrc       String?
+  imageSrcMobile String?
+  imageAlt       String?
+
+  brand      String?
+  badge      String?
+  month      String?
+  year       String?
+  fromLabel  String?
+  toLabel    String?
+  kicker     String?
+  bigValue   String?
+  footerPill String?
+  subline    String?
+  ctaLabel   String?
+  legal      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("popups")
+}
+
 model NewsletterLog {
   id      String   @id @default(cuid())
   subject String

@@ -355,7 +355,7 @@ function MobileBar({ step, rect, onNext, onPrev, onSkip, current, total }: {
   )
 }
 
-export default function TourOverlay({ isAuthenticated, blocked, onFinish }: { isAuthenticated: boolean; blocked?: boolean; onFinish?: () => void }) {
+export default function TourOverlay({ isAuthenticated, blocked, onStart, onFinish }: { isAuthenticated: boolean; blocked?: boolean; onStart?: () => void; onFinish?: () => void }) {
   const [active, setActive] = useState(false)
   const [step, setStep] = useState(0)
   const [rect, setRect] = useState<Rect | null>(null)
@@ -384,6 +384,7 @@ export default function TourOverlay({ isAuthenticated, blocked, onFinish }: { is
     if (blocked) return
     const seen = localStorage.getItem('promoar_tour_done')
     if (!seen) {
+      onStart?.()
       const t = setTimeout(() => { setActive(true); updateRect(0) }, 3500)
       return () => clearTimeout(t)
     }

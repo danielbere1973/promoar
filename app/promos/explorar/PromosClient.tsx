@@ -19,6 +19,7 @@ import SplashScreen from '../../components/SplashScreen'
 import OnboardingBanner from '../../components/OnboardingBanner'
 import { useTracking } from '@/lib/useTracking'
 import { DynamicAdBanner } from '../../components/DynamicAdBanner'
+import { useOnboardingGate } from '../../components/OnboardingGateContext'
 
 // `.includes()` de JS no ignora acentos — "cafe" no matchea "Café Martínez" sin esto.
 function normalizeAccents(s: string): string {
@@ -668,6 +669,7 @@ export default function PromosClient({ initialPromos, initialCats, initialTotalC
   const productDebounce = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [province, setProvince] = useState<string | null>(initialProvince ?? null)
   const [showProvinceSelector, setShowProvinceSelector] = useState(false)
+  const { setProvinceSelectorDone, setTourDone } = useOnboardingGate()
 
   // Persiste la provincia elegida/detectada en cookie+localStorage (todos los usuarios)
   // y, si está logueado, también en el perfil real (addressState) para que la newsletter
@@ -770,6 +772,10 @@ export default function PromosClient({ initialPromos, initialCats, initialTotalC
     } catch {}
 
     // Cargar provincia guardada (aplica a todos)
+    const openProvinceSelectorSoon = () => {
+      setProvinceSelectorDone(false)
+      setTimeout(() => setShowProvinceSelector(true), 2000)
+    }
     const savedProvince = localStorage.getItem('userProvince')
     if (savedProvince) {
       setProvince(savedProvince)
@@ -790,17 +796,17 @@ export default function PromosClient({ initialPromos, initialCats, initialTotalC
               setProvince(mapped)
               persistProvince(mapped)
             } else {
-              setTimeout(() => setShowProvinceSelector(true), 2000)
+              openProvinceSelectorSoon()
             }
           } catch {
-            setTimeout(() => setShowProvinceSelector(true), 2000)
+            openProvinceSelectorSoon()
           }
         },
-        () => setTimeout(() => setShowProvinceSelector(true), 2000),
+        openProvinceSelectorSoon,
         { timeout: 5000 }
       )
     } else {
-      setTimeout(() => setShowProvinceSelector(true), 2000)
+      openProvinceSelectorSoon()
     }
   }, [status])
 
@@ -2913,15 +2919,21 @@ export default function PromosClient({ initialPromos, initialCats, initialTotalC
             setProvince(prov || null)
             persistProvince(prov || null)
             setShowProvinceSelector(false)
+            setProvinceSelectorDone(true)
           }}
-          onDismiss={() => setShowProvinceSelector(false)}
+          onDismiss={() => {
+            setShowProvinceSelector(false)
+            setProvinceSelectorDone(true)
+          }}
         />
       )}
 
       <TourOverlay
         isAuthenticated={status === 'authenticated'}
         blocked={showProvinceSelector || searchOverlayOpen}
+        onStart={() => setTourDone(false)}
         onFinish={() => {
+          setTourDone(true)
           // Pausa tras terminar el tour (completo o salteado) para que el
           // buscador no se sienta simultáneo — sigue auto-abriéndose después,
           // solo con un respiro.

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { Download, Share, X, SquarePlus } from 'lucide-react'
 import { useTracking } from '@/lib/useTracking'
+import { useOnboardingGate } from './OnboardingGateContext'
 
 const DISMISS_KEY = 'installPromptDismissed'
 
@@ -31,6 +32,7 @@ export default function InstallPrompt() {
   const [show, setShow] = useState(false)
   const [platform, setPlatform] = useState<'android' | 'ios' | null>(null)
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
+  const { setInstallPromptDone } = useOnboardingGate()
 
   useEffect(() => {
     if (pathname?.startsWith('/admin')) return
@@ -40,6 +42,10 @@ export default function InstallPrompt() {
     }
     if (isStandalone()) return
     if (localStorage.getItem(DISMISS_KEY)) return
+
+    // Mientras este prompt pueda llegar a mostrarse (no descartado arriba todavía),
+    // el popup de campañas espera a que se resuelva — ver OnboardingGateContext.
+    setInstallPromptDone(false)
 
     // Se muestra después del prompt de notificaciones (que aparece a los 3s y
     // se auto-resuelve o queda visible) para no superponer dos toasts.
@@ -74,6 +80,7 @@ export default function InstallPrompt() {
   const dismiss = () => {
     localStorage.setItem(DISMISS_KEY, '1')
     setShow(false)
+    setInstallPromptDone(true)
     track({ type: 'INSTALL_PROMPT_DISMISS', platform })
   }
 
@@ -83,6 +90,7 @@ export default function InstallPrompt() {
     const { outcome } = await deferredPrompt.userChoice
     localStorage.setItem(DISMISS_KEY, '1')
     setShow(false)
+    setInstallPromptDone(true)
     track({ type: outcome === 'accepted' ? 'INSTALL_ACCEPTED' : 'INSTALL_DISMISSED', platform })
   }
 

@@ -2,52 +2,55 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
+import { useSession } from 'next-auth/react'
 import { X, Undo2 } from 'lucide-react'
+import { useOnboardingGate } from './OnboardingGateContext'
 
 /**
- * Popup de campaña con dos modos:
- *  - Modo tarjeta (imageSrc vacío): arma el aviso con texto, atribuido a la marca.
- *  - Modo imagen (imageSrc completo): muestra la creatividad que provee el anunciante.
+ * Popup de campaña, configurado desde el admin (modelo Popup, ver
+ * /api/admin/popups y /api/popups/active). Dos modos de contenido:
+ *  - Modo tarjeta: arma el aviso con texto, atribuido a la marca.
+ *  - Modo imagen: muestra la creatividad que provee el anunciante.
  *
- * Para una campaña nueva: editá POPUP.
- * - `id` cambia la clave de localStorage, así se vuelve a mostrar a todos.
- * - `bannerId` es la clave de las métricas en /api/track/click: vistas, clics y cierres
- *   (banner_<bannerId>_views|clicks|dismisses_total y _<fecha>). Se ven en /admin.
- * - `startsAt` / `endsAt` controlan la vigencia: fuera de rango no se muestra
- *   (importante para no mostrar una promo vencida).
+ * Targeting (excluyente, un popup = un tipo): fijo (NONE), por categoría
+ * filtrada en /promos/explorar (?cats=), o por palabra buscada en el
+ * buscador de productos (evento `promoar:search`, ver SearchOverlay.tsx).
+ *
+ * Frecuencia por popup: ALWAYS, SESSION (sessionStorage), COOLDOWN
+ * (localStorage + cooldownHours), ONCE_EVER (localStorage, para siempre).
+ *
+ * Para usuarios nuevos sin sesión, espera a que se resuelvan los demás
+ * overlays de onboarding (selector de provincia, tour, prompt de instalar)
+ * antes de arrancar su propio timer — ver OnboardingGateContext.
  */
-const POPUP = {
-  id: 'jumbo-100-dic-2026',
-  bannerId: 'popup_test_jumbo',
-  startsAt: '2026-12-04T00:00:00-03:00',
-  endsAt: '2026-12-06T23:59:59-03:00',
-  href: 'https://www.jumbo.com.ar/',
 
-  // Modo imagen: si completás imageSrc se usa la creatividad del anunciante.
-  imageSrc: '' as string,
-  imageSrcMobile: '' as string,
-  imageAlt: '',
+type PopupData = {
+  id: string
+  bannerId: string
+  mode: 'CARD' | 'IMAGE'
+  href: string
+  frequency: 'ALWAYS' | 'SESSION' | 'COOLDOWN' | 'ONCE_EVER'
+  cooldownHours: number | null
 
-  // Modo tarjeta
-  brand: 'Jumbo',
-  badge: 'Promo del finde',
-  month: 'Diciembre',
-  year: '2026',
-  fromLabel: 'Viernes 04',
-  toLabel: 'Domingo 06',
-  kicker: 'te devuelve',
-  bigValue: '100%',
-  footerPill: 'En productos seleccionados del súper',
-  subline: 'Te lo devuelven en $$$Check para tu próxima compra',
-  ctaLabel: 'Ver la promo en Jumbo',
-  legal:
-    'Promoción de Jumbo, informada por PromoAR. Podés llevar hasta 6 unidades de igual marca y variedad. Válido en sucursales Jumbo del país, excepto Madero, Arenales y Comodoro Rivadavia. Legales en jumbo.com.ar/legales.',
+  imageSrc: string | null
+  imageSrcMobile: string | null
+  imageAlt: string | null
+
+  brand: string | null
+  badge: string | null
+  month: string | null
+  year: string | null
+  fromLabel: string | null
+  toLabel: string | null
+  kicker: string | null
+  bigValue: string | null
+  footerPill: string | null
+  subline: string | null
+  ctaLabel: string | null
+  legal: string | null
 }
 
-// Solo en pantallas públicas principales (no en admin, login, detalle, etc.)
-const VISIBLE_PATHS = ['/', '/promos', '/promos/explorar']
 const DELAY_MS = 2500
-const HOURS_BETWEEN_SHOWS = 24
 const MOBILE_QUERY = '(max-width: 639px)'
 
 type PopupEvent = 'view' | 'click' | 'dismiss'
@@ -61,69 +64,128 @@ function trackEvent(bannerId: string, event: PopupEvent) {
   }).catch(() => {})
 }
 
+function getCategorySlug(): string {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const cats = params.get('cats')
+    if (!cats) return ''
+    return cats.split(',')[0]?.trim() || ''
+  } catch {
+    return ''
+  }
+}
+
+function alreadyShown(popup: PopupData): boolean {
+  const key = `sponsorPopup:${popup.id}`
+  try {
+    if (popup.frequency === 'ALWAYS') return false
+    if (popup.frequency === 'SESSION') return !!sessionStorage.getItem(key)
+    if (popup.frequency === 'ONCE_EVER') return !!localStorage.getItem(key)
+    // COOLDOWN
+    const last = Number(localStorage.getItem(key) || 0)
+    if (!last) return false
+    const hours = popup.cooldownHours ?? 24
+    return Date.now() - last < hours * 3600 * 1000
+  } catch {
+    return false
+  }
+}
+
+function markShown(popup: PopupData) {
+  const key = `sponsorPopup:${popup.id}`
+  try {
+    if (popup.frequency === 'SESSION') {
+      sessionStorage.setItem(key, String(Date.now()))
+    } else if (popup.frequency !== 'ALWAYS') {
+      localStorage.setItem(key, String(Date.now()))
+    }
+  } catch {
+    /* noop */
+  }
+}
+
 export default function PromoPopup() {
   const pathname = usePathname()
+  const { status } = useSession()
+  const { provinceSelectorDone, tourDone, installPromptDone } = useOnboardingGate()
+  const [popup, setPopup] = useState<PopupData | null>(null)
   const [open, setOpen] = useState(false)
   const closeRef = useRef<HTMLButtonElement>(null)
-  const c = POPUP
-  const imageMode = !!c.imageSrc
-  const storageKey = `sponsorPopup:${c.id}`
-
-  const eligiblePath = !!pathname && VISIBLE_PATHS.includes(pathname)
+  const [keyword, setKeyword] = useState('')
 
   useEffect(() => {
-    if (!eligiblePath) return
-    const now = Date.now()
-    if (now < Date.parse(c.startsAt) || now > Date.parse(c.endsAt)) return
-
-    try {
-      const last = Number(localStorage.getItem(storageKey) || 0)
-      if (last && now - last < HOURS_BETWEEN_SHOWS * 3600 * 1000) return
-    } catch {
-      // localStorage bloqueado: se muestra igual
+    const onSearch = (e: Event) => {
+      const detail = (e as CustomEvent<{ query?: string }>).detail
+      setKeyword(detail?.query || '')
     }
+    window.addEventListener('promoar:search', onSearch)
+    return () => window.removeEventListener('promoar:search', onSearch)
+  }, [])
+
+  const onboardingReady = status === 'authenticated' || (provinceSelectorDone && tourDone && installPromptDone)
+
+  useEffect(() => {
+    if (!pathname) return
+    if (!onboardingReady) return
 
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
-    const openLater = () => {
-      timer = setTimeout(() => !cancelled && setOpen(true), DELAY_MS)
+
+    async function resolve() {
+      try {
+        const params = new URLSearchParams({ path: pathname })
+        const categorySlug = getCategorySlug()
+        if (categorySlug) params.set('categorySlug', categorySlug)
+        if (keyword) params.set('keyword', keyword)
+
+        const res = await fetch(`/api/popups/active?${params.toString()}`)
+        if (!res.ok) return
+        const data = await res.json()
+        const candidate: PopupData | null = data?.popup ?? null
+        if (!candidate || cancelled) return
+        if (alreadyShown(candidate)) return
+
+        setPopup(candidate)
+
+        const openLater = () => {
+          timer = setTimeout(() => !cancelled && setOpen(true), DELAY_MS)
+        }
+
+        if (candidate.mode === 'IMAGE' && candidate.imageSrc) {
+          const isMobile = window.matchMedia(MOBILE_QUERY).matches
+          const src = isMobile && candidate.imageSrcMobile ? candidate.imageSrcMobile : candidate.imageSrc
+          const img = new window.Image()
+          img.onload = () => !cancelled && openLater()
+          img.src = src
+        } else {
+          openLater()
+        }
+      } catch {
+        /* noop */
+      }
     }
 
-    let img: HTMLImageElement | undefined
-    if (imageMode) {
-      // En modo imagen solo se abre si la imagen de este dispositivo carga bien.
-      const isMobile = window.matchMedia(MOBILE_QUERY).matches
-      const src = isMobile && c.imageSrcMobile ? c.imageSrcMobile : c.imageSrc
-      img = new window.Image()
-      img.onload = () => !cancelled && openLater()
-      img.src = src
-    } else {
-      openLater()
-    }
+    resolve()
 
     return () => {
       cancelled = true
-      if (img) img.onload = null
       if (timer) clearTimeout(timer)
     }
-  }, [eligiblePath, storageKey, imageMode, c.startsAt, c.endsAt, c.imageSrc, c.imageSrcMobile])
+  }, [pathname, keyword, onboardingReady])
 
   const close = (reason: 'dismiss' | 'click' = 'dismiss') => {
-    if (reason === 'dismiss') trackEvent(c.bannerId, 'dismiss')
+    if (!popup) return
+    if (reason === 'dismiss') trackEvent(popup.bannerId, 'dismiss')
     setOpen(false)
-    try {
-      localStorage.setItem(storageKey, String(Date.now()))
-    } catch {
-      /* noop */
-    }
+    markShown(popup)
   }
 
   useEffect(() => {
-    if (!open) return
+    if (!open || !popup) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close()
     }
-    trackEvent(c.bannerId, 'view')
+    trackEvent(popup.bannerId, 'view')
     document.addEventListener('keydown', onKey)
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -135,7 +197,10 @@ export default function PromoPopup() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  if (!open || !eligiblePath) return null
+  if (!open || !popup) return null
+
+  const c = popup
+  const imageMode = c.mode === 'IMAGE' && !!c.imageSrc
 
   const onCtaClick = () => {
     trackEvent(c.bannerId, 'click')
@@ -166,7 +231,7 @@ export default function PromoPopup() {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={imageMode ? `Publicidad de ${c.brand}` : `${c.brand} ${c.kicker} ${c.bigValue}`}
+          aria-label={imageMode ? `Publicidad de ${c.brand ?? ''}` : `${c.brand ?? ''} ${c.kicker ?? ''} ${c.bigValue ?? ''}`}
           className="sponsor-popup-card relative w-full max-w-3xl"
         >
           <button
@@ -190,7 +255,7 @@ export default function PromoPopup() {
                 <picture>
                   {c.imageSrcMobile && <source media={MOBILE_QUERY} srcSet={c.imageSrcMobile} />}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={c.imageSrc} alt={c.imageAlt} className="block h-auto w-full" />
+                  <img src={c.imageSrc ?? ''} alt={c.imageAlt ?? ''} className="block h-auto w-full" />
                 </picture>
               </a>
               <p className="mt-2 text-center text-[11px] font-medium text-white/70">Publicidad</p>
