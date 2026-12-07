@@ -265,7 +265,10 @@ export const VisaScraper: Scraper = {
 
   async run(): Promise<ScrapedPromo[]> {
     console.log('[Visa] Iniciando scraper...');
-    const browser = await chromium.launch({ headless: true });
+    const browser = await chromium.launch({
+      headless: true,
+      ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}),
+    });
     const allPromos: ScrapedPromo[] = [];
 
     try {

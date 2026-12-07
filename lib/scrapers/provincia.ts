@@ -346,6 +346,7 @@ export const ProvinciaScraper: Scraper = {
     const browser = await chromium.launch({
       headless: true,
       args: ['--disable-blink-features=AutomationControlled', '--no-sandbox'],
+      ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}),
     });
     const allPromos: ScrapedPromo[] = [];
 

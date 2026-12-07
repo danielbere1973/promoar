@@ -69,7 +69,10 @@ function parseItem(item: any, categoriaNombre: string, detail?: any, catId?: num
 export const GaliciaMascotasTest: Scraper = {
   name: BANK_NAME + ' (Mascotas Test)',
   async run(): Promise<ScrapedPromo[]> {
-    const browser = await chromium.launch({ headless: true });
+    const browser = await chromium.launch({
+      headless: true,
+      ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}),
+    });
     const allPromos: ScrapedPromo[] = [];
     try {
       const context = await browser.newContext();

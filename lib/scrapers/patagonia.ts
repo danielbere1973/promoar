@@ -290,6 +290,7 @@ export const PatagoniaScraper: Scraper = {
     const browser = await chromium.launch({
       headless: true,
       args: ['--no-sandbox', '--disable-blink-features=AutomationControlled'],
+      ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}),
     });
     const allPromos: ScrapedPromo[] = [];
 
