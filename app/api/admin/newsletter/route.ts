@@ -4,6 +4,7 @@ import { getAuthToken } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { Resend } from 'resend'
 import { emailWrapper } from '@/lib/email/template'
+import { trackEmailSend } from '@/lib/email/trackSend'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 
@@ -67,11 +68,17 @@ export async function POST(req: NextRequest) {
     const batch = subscribers.slice(i, i + BATCH)
     await Promise.all(batch.map(async (user) => {
       try {
-        await resend.emails.send({
+        const { data } = await resend.emails.send({
           from: 'PromoAR <noreply@promoar.com.ar>',
           to: user.email,
           subject,
           html: emailWrapper(htmlContent, user.id),
+        })
+        await trackEmailSend({
+          userId: user.id,
+          email: user.email,
+          campaign: 'newsletter',
+          resendId: data?.id,
         })
         sent++
       } catch {
