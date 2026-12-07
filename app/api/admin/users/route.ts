@@ -23,15 +23,41 @@ export async function GET() {
       select: {
         id: true,
         name: true,
+        lastName: true,
         email: true,
         role: true,
         active: true,
         createdAt: true,
         lastLoginAt: true,
         image: true,
+        phoneMobile: true,
+        phoneFixed: true,
+        documentType: true,
+        documentNumber: true,
+        addressStreet: true,
+        addressNumber: true,
+        addressFloor: true,
+        addressApt: true,
+        addressCity: true,
+        addressState: true,
+        addressZipCode: true,
+        addressCountry: true,
         financialProfile: {
           select: {
-            _count: { select: { banks: true, cards: true, wallets: true } }
+            _count: { select: { banks: true, cards: true, wallets: true } },
+            banks: { select: { bank: { select: { name: true } } } },
+            wallets: { select: { wallet: { select: { name: true } } } },
+            cards: {
+              select: {
+                cardType: true,
+                cardTier: true,
+                label: true,
+                lastFour: true,
+                bank: { select: { name: true } },
+                cardNetwork: { select: { name: true } },
+                wallet: { select: { name: true } }
+              }
+            }
           }
         }
       }
