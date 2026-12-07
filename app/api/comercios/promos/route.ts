@@ -3,6 +3,8 @@ import { getServerSession } from 'next-auth/next'
 import { authOptions } from '@/app/api/auth/[...nextauth]/route'
 import { prisma } from '@/lib/prisma'
 import { randomUUID } from 'crypto'
+import { invalidatePublicPromosCache } from '@/lib/cache/promosCache'
+import { invalidatePromoDetailBySlugs, invalidateCommerceDetailBySlugs } from '@/lib/cache/detailCache'
 
 const DISCOUNT_TYPES = ['PERCENTAGE_REINTEGRO', 'PERCENTAGE_DESCUENTO', 'BONIFICACION', 'FIXED_AMOUNT', 'NXM', 'CUOTAS_SIN_INTERES']
 const PAYMENT_CHANNELS = ['ANY', 'QR', 'NFC', 'TARJETA_FISICA', 'TRANSFERENCIA', 'DINERO_EN_CUENTA', 'LINK_DE_PAGO', 'EFECTIVO']
@@ -107,6 +109,16 @@ export async function POST(request: Request) {
       include: { requirements: true, category: true }
     })
 
+    await invalidatePublicPromosCache()
+    await invalidatePromoDetailBySlugs(promo.slug ? [promo.slug] : [], {
+      alwaysBySlug: true,
+      commerceSlugs: userCommerce.commerce.slug ? [userCommerce.commerce.slug] : [],
+      origin: 'POST /api/comercios/promos',
+    })
+    if (userCommerce.commerce.slug) {
+      await invalidateCommerceDetailBySlugs([userCommerce.commerce.slug], { alwaysBySlug: true, origin: 'POST /api/comercios/promos' })
+    }
+
     return NextResponse.json({ ok: true, promo })
   } catch (error: any) {
     console.error('Error creando promo directa:', error)
@@ -169,6 +181,16 @@ export async function PATCH(request: Request) {
       include: { requirements: true, category: true }
     })
 
+    await invalidatePublicPromosCache()
+    await invalidatePromoDetailBySlugs(promo.slug ? [promo.slug] : [], {
+      alwaysBySlug: true,
+      commerceSlugs: userCommerce.commerce.slug ? [userCommerce.commerce.slug] : [],
+      origin: 'PATCH /api/comercios/promos',
+    })
+    if (userCommerce.commerce.slug) {
+      await invalidateCommerceDetailBySlugs([userCommerce.commerce.slug], { alwaysBySlug: true, origin: 'PATCH /api/comercios/promos' })
+    }
+
     return NextResponse.json({ ok: true, promo })
   } catch (error: any) {
     console.error('Error editando promo directa:', error)
@@ -194,6 +216,17 @@ export async function DELETE(request: Request) {
     }
 
     await prisma.promo.delete({ where: { id } })
+
+    await invalidatePublicPromosCache()
+    await invalidatePromoDetailBySlugs(promo.slug ? [promo.slug] : [], {
+      alwaysBySlug: true,
+      commerceSlugs: userCommerce.commerce.slug ? [userCommerce.commerce.slug] : [],
+      origin: 'DELETE /api/comercios/promos',
+    })
+    if (userCommerce.commerce.slug) {
+      await invalidateCommerceDetailBySlugs([userCommerce.commerce.slug], { alwaysBySlug: true, origin: 'DELETE /api/comercios/promos' })
+    }
+
     return NextResponse.json({ ok: true })
   } catch (error) {
     return NextResponse.json({ error: 'Error al eliminar' }, { status: 500 })
