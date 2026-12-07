@@ -4,6 +4,7 @@ import { getAuthToken } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { Resend } from 'resend'
 import { activateProfileEmail } from '@/lib/email/activate-profile'
+import { trackEmailSend } from '@/lib/email/trackSend'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 
@@ -48,13 +49,13 @@ export async function POST(req: NextRequest) {
     })
     if (!admin) return NextResponse.json({ error: 'Usuario no encontrado' }, { status: 404 })
 
-    await resend.emails.send({
+    const { data } = await resend.emails.send({
       from: 'PromoAR <noreply@promoar.com.ar>',
       to: admin.email,
       subject: '[PREVIEW] Completá tu perfil y descubrí las promos que son para vos',
       html: activateProfileEmail(admin.name, promoData),
     })
-    return NextResponse.json({ ok: true, sent: 1, mode: 'preview' })
+    return NextResponse.json({ ok: true, sent: 1, mode: 'preview', resendId: data?.id })
   }
 
   // Usuarios registrados sin perfil financiero (o selección específica)
@@ -70,11 +71,17 @@ export async function POST(req: NextRequest) {
   let sent = 0, errors = 0
   for (const user of targets) {
     try {
-      await resend.emails.send({
+      const { data } = await resend.emails.send({
         from: 'PromoAR <noreply@promoar.com.ar>',
         to: user.email,
         subject: 'Completá tu perfil y descubrí las promos que son para vos',
         html: activateProfileEmail(user.name, promoData),
+      })
+      await trackEmailSend({
+        userId: user.id,
+        email: user.email,
+        campaign: 'activate-profile',
+        resendId: data?.id,
       })
       sent++
     } catch {

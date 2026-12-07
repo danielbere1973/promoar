@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import { Eye, MousePointerClick, BookmarkCheck, Users, TrendingUp, RefreshCw } from 'lucide-react'
 import UserRetentionCohort from './UserRetentionCohort'
 import TopClicksView from './TopClicksView'
+import EmailFunnelView from './EmailFunnelView'
 
 type AnalyticsData = {
   since: string
@@ -99,6 +100,7 @@ export default function RetentionAnalyticsView() {
     <div className="space-y-6">
       <UserRetentionCohort />
       <TopClicksView />
+      <EmailFunnelView />
 
       <div className="flex items-center justify-between">
         <div>

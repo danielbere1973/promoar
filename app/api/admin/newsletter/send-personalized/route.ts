@@ -7,6 +7,7 @@ import { emailWrapper } from '@/lib/email/template'
 import { personalizedPromoEmail, byDayPromoEmail } from '@/lib/email/promos-newsletter'
 import { THEME_BY_ID, groupPromosByDay, getValidDayNames, NEWSLETTER_THEMES } from '@/lib/email/newsletter-themes'
 import { normalizeProvince } from '@/lib/getPromos'
+import { trackEmailSend } from '@/lib/email/trackSend'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 
@@ -159,11 +160,17 @@ export async function POST(req: NextRequest) {
     await Promise.all(batch.map(async (user) => {
       try {
         const html = buildHtml(user, filteredPromos, theme, subject)
-        await resend.emails.send({
+        const { data } = await resend.emails.send({
           from: 'PromoAR <noreply@promoar.com.ar>',
           to: user.email,
           subject,
           html: emailWrapper(html, user.id),
+        })
+        await trackEmailSend({
+          userId: user.id,
+          email: user.email,
+          campaign: `personalized-${theme.id}`,
+          resendId: data?.id,
         })
         sent++
       } catch {

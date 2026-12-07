@@ -61,6 +61,7 @@ model User {
   sessions                Session[]
   trustedDevices          TrustedDevice[]
   events                  UserEvent[]
+  emailSends              EmailSend[]
   pushSubscriptions       PushSubscription[]
   notificationPreferences NotificationPreference[]
   rubroPreferences        UserRubroPreference[]
@@ -183,6 +184,7 @@ model VerificationToken {
 model FinancialProfile {
   id          String       @id @default(cuid())
   userId      String       @unique
+  createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   // Última coordenada conocida con GPS activo — Prioridad 2 Parte B
   // (cpo-a-cto-dictamen-proximity-hash-y-last-known-coords-25-8-2026.md).
@@ -1041,6 +1043,33 @@ model NewsletterLog {
   sentAt  DateTime @default(now())
 
   @@map("newsletter_log")
+}
+
+// Registro por destinatario de cada email transaccional/campaña enviado vía Resend.
+// Permite medir el funnel enviado -> entregado -> abierto -> clickeado -> (perfil completado)
+// cruzando por userId/email. campaign identifica el tipo de envío (ej. 'activate-profile',
+// 'welcome', 'personalized-<tema>') para poder agrupar sin depender de NewsletterLog
+// (que solo guarda agregados de la campaña completa, no filas por destinatario).
+model EmailSend {
+  id             String    @id @default(cuid())
+  userId         String?
+  email          String
+  campaign       String
+  resendId       String?   @unique
+  sentAt         DateTime  @default(now())
+  deliveredAt    DateTime?
+  openedAt       DateTime?
+  clickedAt      DateTime?
+  bouncedAt      DateTime?
+  complainedAt   DateTime?
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([email])
+  @@index([campaign])
+  @@index([sentAt])
+  @@map("email_sends")
 }
 
 // Ancla de identidad persistente del rubro (propuesta-modelo-preferencias-usuario.md v2,
