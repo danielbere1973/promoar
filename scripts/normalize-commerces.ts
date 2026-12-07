@@ -53,7 +53,7 @@ const MERGE_GROUPS: MergeGroup[] = [
   // Changomas
   {
     canonical: 'Changomas',
-    variants: ['HIPER CHANGO MAS', 'HiperChangomas', 'SuperChangomas', 'HiperChangomás'],
+    variants: ['HIPER CHANGO MAS', 'HiperChangomas', 'SuperChangomas', 'HiperChangomás', 'Chango Más'],
   },
   // Vea — Disco y Vea se mantiene como promo combinada
   {
@@ -96,7 +96,7 @@ const MERGE_GROUPS: MergeGroup[] = [
   // McDonald's
   {
     canonical: "McDonald's",
-    variants: ['MC DONALDS GOOGLE PAY APPLE PAY', 'Mcdonalds', 'MC DONALD\'S'],
+    variants: ['Mc DONALDS', 'MC DONALD´S'],
   },
   // Audi
   {
@@ -162,6 +162,45 @@ const MERGE_GROUPS: MergeGroup[] = [
   {
     canonical: 'Frávega',
     variants: ['FrÃ¡vega'],  // Fravega se renombra abajo via ENCODING_FIXES
+  },
+
+  // ── Grupos confirmados por scripts/find-commerce-duplicates.ts (30/11/2026) ──
+  // Ordenados por impacto (promos activas / sucursales duplicadas)
+  {
+    canonical: 'Almundo',
+    variants: ['Al Mundo'],
+  },
+  {
+    canonical: 'ShopGallery',
+    variants: ['SHOP GALLERY'],
+  },
+  {
+    canonical: 'Crocs',
+    variants: ['CROC S'],
+  },
+  {
+    canonical: 'CityKids',
+    variants: ['City Kids'],
+  },
+  {
+    canonical: 'La Cabrera',
+    variants: ['LACABRERA'],
+  },
+  {
+    canonical: 'Mono Coco',
+    variants: ['MONOCOCO'],
+  },
+  {
+    canonical: 'PedidosYa',
+    variants: ['PEDIDOS YA'],
+  },
+  {
+    canonical: 'On City',
+    variants: ['OnCity'],
+  },
+  {
+    canonical: 'COLORSHOP',
+    variants: ['COLOR SHOP'],
   },
 ]
 
