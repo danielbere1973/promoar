@@ -24,6 +24,13 @@ export function useHomeDecision(province?: string | null) {
     } catch {}
     return null
   })
+  // Evita disparar el fetch de home-decision dos veces por carga (sin coords
+  // y luego con coords): cada combinación de lat/lng pisa el único snapshot
+  // cacheado por userId (proximityContextHash distinto invalida el anterior),
+  // así que el segundo fetch siempre paga el costo completo (~3s) aunque el
+  // primero acabe de calentar el cache. Se espera a que la geolocalización
+  // resuelva (éxito, error o timeout) antes del primer fetch real.
+  const [geoResolved, setGeoResolved] = useState(() => coords != null || typeof window === 'undefined' || !navigator.geolocation)
 
   // Solicitar ubicación activa si no está en cache o expiró
   useEffect(() => {
@@ -37,9 +44,11 @@ export function useHomeDecision(province?: string | null) {
           localStorage.setItem('userLocation', JSON.stringify({ ...newCoords, ts: Date.now() }))
         } catch {}
         setCoords(newCoords)
+        setGeoResolved(true)
       },
       () => {
         // Usuario denegó o timeout, continúa con lo que hay
+        setGeoResolved(true)
       },
       { timeout: 4000, maximumAge: 600000, enableHighAccuracy: false }
     )
@@ -47,6 +56,7 @@ export function useHomeDecision(province?: string | null) {
 
   useEffect(() => {
     if (status === 'loading') return
+    if (!geoResolved) return
 
     let cancelled = false
     setLoading(true)
@@ -81,7 +91,7 @@ export function useHomeDecision(province?: string | null) {
       .finally(() => { if (!cancelled) setLoading(false) })
 
     return () => { cancelled = true }
-  }, [status, province, coords])
+  }, [status, province, coords, geoResolved])
 
   return { data, loading }
 }
