@@ -1,13 +1,14 @@
 'use server';
 
 import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/app/api/auth/[...nextauth]/route';
+import { authOptions } from '@/lib/authOptions';
 import { prisma } from '@/lib/prisma';
 
 export async function submitCommerceRegistration(formData: FormData) {
   const session = await getServerSession(authOptions);
   
-  if (!session?.user?.id) {
+  const userId = (session?.user as { id?: string } | undefined)?.id;
+  if (!userId) {
     return { error: 'Debes iniciar sesión primero para solicitar acceso.' };
   }
 
@@ -48,7 +49,7 @@ export async function submitCommerceRegistration(formData: FormData) {
     const existingClaim = await prisma.userCommerce.findUnique({
       where: {
         userId_commerceId: {
-          userId: session.user.id,
+          userId,
           commerceId: commerce.id,
         }
       }
@@ -61,7 +62,7 @@ export async function submitCommerceRegistration(formData: FormData) {
     // 3. Crear el vínculo en estado PENDING
     await prisma.userCommerce.create({
       data: {
-        userId: session.user.id,
+        userId,
         commerceId: commerce.id,
         role: 'ADMIN',
         status: 'PENDING'

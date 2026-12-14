@@ -2,7 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { getServerSession } from 'next-auth/next';
 import { redirect } from 'next/navigation';
-import { authOptions } from '@/app/api/auth/[...nextauth]/route';
+import { authOptions } from '@/lib/authOptions';
 import { prisma } from '@/lib/prisma';
 
 export default async function CommerceDashboardLayout({
@@ -12,14 +12,15 @@ export default async function CommerceDashboardLayout({
 }) {
   const session = await getServerSession(authOptions);
 
-  if (!session?.user?.id) {
+  const userId = (session?.user as { id?: string } | undefined)?.id;
+  if (!userId) {
     redirect('/comercios/registro');
   }
 
   // Verificar si el usuario tiene algún comercio vinculado y aprobado
   const userCommerces = await prisma.userCommerce.findMany({
     where: {
-      userId: session.user.id,
+      userId,
       status: 'APPROVED',
     },
     include: {
@@ -30,7 +31,7 @@ export default async function CommerceDashboardLayout({
   if (userCommerces.length === 0) {
     // Podría estar pendiente, o no tener ninguno
     const pendingCommerces = await prisma.userCommerce.findFirst({
-      where: { userId: session.user.id, status: 'PENDING' },
+      where: { userId, status: 'PENDING' },
     });
     
     if (pendingCommerces) {

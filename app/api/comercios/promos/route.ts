@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth/next'
-import { authOptions } from '@/app/api/auth/[...nextauth]/route'
+import { authOptions } from '@/lib/authOptions'
 import { prisma } from '@/lib/prisma'
 import { randomUUID } from 'crypto'
 import { invalidatePublicPromosCache } from '@/lib/cache/promosCache'
@@ -28,9 +28,10 @@ function slugify(title: string, suffix: string) {
 
 export async function GET() {
   const session = await getServerSession(authOptions)
-  if (!session?.user?.id) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  const userId = (session?.user as { id?: string } | undefined)?.id
+  if (!userId) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
-  const userCommerce = await getApprovedUserCommerce(session.user.id)
+  const userCommerce = await getApprovedUserCommerce(userId)
   if (!userCommerce) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const promos = await prisma.promo.findMany({
@@ -44,9 +45,10 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const session = await getServerSession(authOptions)
-  if (!session?.user?.id) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  const userId = (session?.user as { id?: string } | undefined)?.id
+  if (!userId) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
-  const userCommerce = await getApprovedUserCommerce(session.user.id)
+  const userCommerce = await getApprovedUserCommerce(userId)
   if (!userCommerce) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   try {
@@ -128,9 +130,10 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   const session = await getServerSession(authOptions)
-  if (!session?.user?.id) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  const userId = (session?.user as { id?: string } | undefined)?.id
+  if (!userId) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
-  const userCommerce = await getApprovedUserCommerce(session.user.id)
+  const userCommerce = await getApprovedUserCommerce(userId)
   if (!userCommerce) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   try {
@@ -200,9 +203,10 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   const session = await getServerSession(authOptions)
-  if (!session?.user?.id) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  const userId = (session?.user as { id?: string } | undefined)?.id
+  if (!userId) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
-  const userCommerce = await getApprovedUserCommerce(session.user.id)
+  const userCommerce = await getApprovedUserCommerce(userId)
   if (!userCommerce) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const url = new URL(request.url)
