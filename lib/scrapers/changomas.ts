@@ -270,7 +270,10 @@ export const ChangoMasScraper: Scraper = {
 
   async run(): Promise<ScrapedPromo[]> {
     console.log('[ChangoMas] Iniciando scraper V3 (masonline.com.ar)...');
-    const browser = await chromium.launch({ headless: true });
+    const browser = await chromium.launch({
+      headless: true,
+      ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}),
+    });
     const promos: ScrapedPromo[] = [];
     const seenTitles = new Set<string>();
 

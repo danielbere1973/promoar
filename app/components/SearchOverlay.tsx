@@ -103,6 +103,9 @@ export default function SearchOverlay({
     }
     const controller = new AbortController()
     const timer = setTimeout(() => {
+      // Señal para PromoPopup.tsx (targeting por keyword) — ver OnboardingGateContext
+      // y app/api/popups/active/route.ts. No altera el flujo de búsqueda existente.
+      window.dispatchEvent(new CustomEvent('promoar:search', { detail: { query: q } }))
       setProductsLoading(true)
       fetch(`/api/search/products?q=${encodeURIComponent(q)}`, { signal: controller.signal })
         .then(r => r.ok ? r.json() : null)

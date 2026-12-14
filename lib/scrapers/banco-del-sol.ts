@@ -89,7 +89,10 @@ function categoryFor(rubros: string[]): string {
 }
 
 async function fetchAllCards(): Promise<SolCard[]> {
-  const browser = await chromium.launch({ headless: false });
+  const browser = await chromium.launch({
+    headless: false,
+    ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}),
+  });
   try {
     const context = await browser.newContext({ userAgent: UA });
     const page = await context.newPage();

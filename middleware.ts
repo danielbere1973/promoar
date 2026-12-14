@@ -29,6 +29,10 @@ const PUBLIC_PATHS = [
   // llamados server-to-server internos (save-promos/run-scraper internal)
   // no tienen cookie de sesión y quedaban redirigidos a /login (17/9/2026).
   '/api/admin/scrape',
+  // Webhook de Resend (eventos delivered/opened/clicked/bounced) — llamado
+  // server-to-server por Resend, sin cookie de sesión. Auth propia vía firma
+  // Svix (RESEND_WEBHOOK_SECRET) dentro de app/api/webhooks/resend/route.ts.
+  '/api/webhooks',
   '/api/r',
   '/api/track',
   '/promos',
@@ -204,7 +208,13 @@ export async function middleware(req: NextRequest) {
   // 0. Restringir tráfico fuera de Argentina (reduce compute-hours de bots/scrapers
   // extranjeros que disparan queries a la DB en SSR) — excepto crawlers de buscadores
   // legítimos, que necesitamos para SEO, y las rutas de auth/estáticas ya filtradas arriba.
-  if (!pathname.startsWith('/api/auth')) {
+  // /api/webhooks también queda afuera: son llamadas server-to-server de terceros
+  // (ej. Resend, servers en EE.UU./Europa) sin cookie de sesión ni Bearer interno —
+  // su autenticidad ya se valida con la firma Svix dentro de cada route handler
+  // (confirmado 7/12/2026: Resend reintentando email.delivered contra
+  // /api/webhooks/resend y recibiendo 403 "No disponible fuera de Argentina" acá,
+  // nunca llegaba a verificar la firma).
+  if (!pathname.startsWith('/api/auth') && !pathname.startsWith('/api/webhooks')) {
     const isInternalAuth = req.headers.get('Authorization') === `Bearer ${process.env.VTEX_SESSION_SECRET}`
     const hasSession = req.cookies.has('next-auth.session-token') || req.cookies.has('__Secure-next-auth.session-token')
     const country = req.geo?.country ?? req.headers.get('x-vercel-ip-country')

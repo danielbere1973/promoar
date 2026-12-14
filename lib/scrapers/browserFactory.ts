@@ -20,9 +20,11 @@ export async function launchBrowser(options?: any): Promise<Browser> {
   }
   
   console.log('[browserFactory] Lanzando Playwright local...');
+  const executablePath = process.env.PLAYWRIGHT_EXECUTABLE_PATH;
   return await chromium.launch({
     headless: true,
     args: ['--no-sandbox', '--disable-blink-features=AutomationControlled'],
+    ...(executablePath ? { executablePath } : {}),
     ...options
   });
 }

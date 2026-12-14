@@ -1,16 +1,17 @@
 import React from 'react'
 import { getServerSession } from 'next-auth/next'
 import { redirect } from 'next/navigation'
-import { authOptions } from '@/app/api/auth/[...nextauth]/route'
+import { authOptions } from '@/lib/authOptions'
 import { prisma } from '@/lib/prisma'
 import PerfilForm from './PerfilForm'
 
 export default async function PerfilPage() {
   const session = await getServerSession(authOptions)
-  if (!session?.user?.id) redirect('/comercios/registro')
+  const userId = (session?.user as { id?: string } | undefined)?.id
+  if (!userId) redirect('/comercios/registro')
 
   const userCommerce = await prisma.userCommerce.findFirst({
-    where: { userId: session.user.id, status: 'APPROVED' },
+    where: { userId, status: 'APPROVED' },
     include: { commerce: true }
   })
 

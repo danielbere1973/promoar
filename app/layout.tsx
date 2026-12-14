@@ -8,6 +8,7 @@ import MLOAuthHandler from './components/MLOAuthHandler'
 import PushNotificationPrompt from './components/PushNotificationPrompt'
 import InstallPrompt from './components/InstallPrompt'
 import PromoPopup from './components/PromoPopup'
+import { OnboardingGateProvider } from './components/OnboardingGateContext'
 import { schemaOrganization, schemaWebSite } from '@/lib/schema'
 import './globals.css'
 
@@ -114,12 +115,14 @@ export default async function RootLayout({
       <body>
         <Providers>
           <PostHogProvider>
-            <MLOAuthHandler />
-            {children}
-            <SupportChat />
-            <PushNotificationPrompt />
-            <InstallPrompt />
-            <PromoPopup />
+            <OnboardingGateProvider>
+              <MLOAuthHandler />
+              {children}
+              <SupportChat />
+              <PushNotificationPrompt />
+              <InstallPrompt />
+              <PromoPopup />
+            </OnboardingGateProvider>
           </PostHogProvider>
         </Providers>
         <Analytics />

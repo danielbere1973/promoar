@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth/next'
-import { authOptions } from '@/app/api/auth/[...nextauth]/route'
+import { authOptions } from '@/lib/authOptions'
 import { prisma } from '@/lib/prisma'
 
 export async function PATCH(request: Request) {
   const session = await getServerSession(authOptions)
-  if (!session?.user?.id) {
+  const userId = (session?.user as { id?: string } | undefined)?.id
+  if (!userId) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
   }
 
@@ -15,7 +16,7 @@ export async function PATCH(request: Request) {
 
     // Verificar que el usuario tenga un comercio aprobado
     const userCommerce = await prisma.userCommerce.findFirst({
-      where: { userId: session.user.id, status: 'APPROVED' },
+      where: { userId, status: 'APPROVED' },
       include: { commerce: true }
     })
 

@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth/next'
-import { authOptions } from '@/app/api/auth/[...nextauth]/route'
+import { authOptions } from '@/lib/authOptions'
 import { prisma } from '@/lib/prisma'
 
 export async function GET() {
   const session = await getServerSession(authOptions)
-  if (!session?.user?.id) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  const userId = (session?.user as { id?: string } | undefined)?.id
+  if (!userId) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
   const userCommerce = await prisma.userCommerce.findFirst({
-    where: { userId: session.user.id, status: 'APPROVED' },
+    where: { userId, status: 'APPROVED' },
     include: { commerce: true }
   })
   if (!userCommerce) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
@@ -23,10 +24,11 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const session = await getServerSession(authOptions)
-  if (!session?.user?.id) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  const userId = (session?.user as { id?: string } | undefined)?.id
+  if (!userId) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
   const userCommerce = await prisma.userCommerce.findFirst({
-    where: { userId: session.user.id, status: 'APPROVED' }
+    where: { userId, status: 'APPROVED' }
   })
   if (!userCommerce) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
@@ -85,10 +87,11 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   const session = await getServerSession(authOptions)
-  if (!session?.user?.id) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  const userId = (session?.user as { id?: string } | undefined)?.id
+  if (!userId) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
   const userCommerce = await prisma.userCommerce.findFirst({
-    where: { userId: session.user.id, status: 'APPROVED' }
+    where: { userId, status: 'APPROVED' }
   })
   if (!userCommerce) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 

@@ -7,6 +7,7 @@ import NotifPrefsTab from './NotifPrefsTab'
 import PendingPromosTab from './PendingPromosTab'
 import { NewsletterEditor } from './NewsletterEditor'
 import CommercesManagerView from './CommercesManagerView'
+import PopupsView from './PopupsView'
 import UserCommercesView from './UserCommercesView'
 import WarmCachePanel from './WarmCachePanel'
 import {
@@ -22,7 +23,23 @@ type Bank = Entity & { segments: Entity[]; cardNetworks: Entity[]; cardSegments?
 type Wallet = Entity & { cardNetworks?: Entity[]; cardSegments?: Entity[] }
 type CardNetwork = Entity & { banks: { id: string; name: string }[] }
 type CardSegment = { id: string; name: string; cardNetworkId: string; cardType: string; cardNetwork: { name: string } }
-type User = { id: string; name: string | null; email: string; role: string; active: boolean; createdAt: string; lastLoginAt: string | null; image?: string; financialProfile?: { _count: { banks: number; cards: number; wallets: number } } | null }
+type User = {
+  id: string; name: string | null; lastName?: string | null; email: string; role: string; active: boolean
+  createdAt: string; lastLoginAt: string | null; image?: string
+  phoneMobile?: string | null; phoneFixed?: string | null
+  documentType?: string | null; documentNumber?: string | null
+  addressStreet?: string | null; addressNumber?: string | null; addressFloor?: string | null; addressApt?: string | null
+  addressCity?: string | null; addressState?: string | null; addressZipCode?: string | null; addressCountry?: string | null
+  financialProfile?: {
+    _count: { banks: number; cards: number; wallets: number }
+    banks: { bank: { name: string } }[]
+    wallets: { wallet: { name: string } }[]
+    cards: {
+      cardType: string; cardTier: string | null; label: string | null; lastFour: string | null
+      bank: { name: string } | null; cardNetwork: { name: string } | null; wallet: { name: string } | null
+    }[]
+  } | null
+}
 
 type Entities = {
   categories: Entity[]
@@ -219,7 +236,7 @@ interface ScraperConfig {
 const SCRAPERS_CONFIG: ScraperConfig[] = [
   // Supermercados
   { id: 'coto',            name: 'Coto',            group: 'supermercado', categoria: 'Supermercados', description: 'Supermercado — legales' },
-  { id: 'diarco',          name: 'Diarco',          group: 'supermercado', categoria: 'Supermercados', description: '⚠️ PAUSADO — Diarco borró /promociones/ (1/9/2026)' },
+  { id: 'diarco',          name: 'Diarco',          group: 'supermercado', categoria: 'Supermercados', description: 'Supermercado — legales' },
   { id: 'jumbo',           name: 'Jumbo',           group: 'supermercado', categoria: 'Supermercados', description: 'Cencosud — Playwright' },
   { id: 'disco',           name: 'Disco',           group: 'supermercado', categoria: 'Supermercados', description: 'Cencosud — Playwright' },
   { id: 'vea',             name: 'Vea',             group: 'supermercado', categoria: 'Supermercados', description: 'Cencosud — Playwright' },
@@ -234,6 +251,7 @@ const SCRAPERS_CONFIG: ScraperConfig[] = [
   { id: 'club la nacion',  name: 'Club La Nacion',  group: 'billetera',    description: '575 beneficios — cheerio' },
   { id: 'clarín 365',     name: 'Clarín 365',      group: 'billetera',    description: '835 beneficios — API directa' },
   { id: 'personal pay',   name: 'Personal Pay',    group: 'billetera',    description: '~213 beneficios — API directa' },
+  { id: 'sportclub',       name: 'SportClub',       group: 'billetera',    description: 'Club de beneficios — API JSON pública, sin WAF — ~5000 beneficios' },
   // Tarjetas
   { id: 'visa',            name: 'VISA',            group: 'tarjeta',      description: 'Playwright — tiers Signature/Platinum/Gold/Classic' },
   { id: 'amex',            name: 'AmEx',            group: 'tarjeta',      description: 'Playwright — 7 categorías' },
@@ -282,81 +300,6 @@ const BANNER_KEYS = [
   { id: 'carrefour', label: 'Carrefour' },
   { id: 'santander', label: 'Santander' },
 ]
-
-const POPUP_KEYS = [
-  { id: 'popup_test_jumbo', label: 'Popup de prueba — Jumbo 100% (4 al 6 dic 2026)' },
-]
-
-function PopupEngagementStats() {
-  type S = { views: number; clicks: number; dismisses: number; viewsToday: number; clicksToday: number }
-  const [stats, setStats] = useState<Record<string, S>>({})
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    const today = new Date().toISOString().slice(0, 10)
-    const n = (v: string | undefined) => parseInt(v ?? '0') || 0
-    fetch('/api/admin/site-config').then(r => r.json()).then((d: Record<string, string>) => {
-      const next: Record<string, S> = {}
-      for (const p of POPUP_KEYS) {
-        next[p.id] = {
-          views: n(d[`banner_${p.id}_views_total`]),
-          clicks: n(d[`banner_${p.id}_clicks_total`]),
-          dismisses: n(d[`banner_${p.id}_dismisses_total`]),
-          viewsToday: n(d[`banner_${p.id}_views_${today}`]),
-          clicksToday: n(d[`banner_${p.id}_clicks_${today}`]),
-        }
-      }
-      setStats(next)
-    }).catch(() => {}).finally(() => setLoading(false))
-  }, [])
-
-  const pct = (a: number, b: number) => (b > 0 ? `${((a / b) * 100).toFixed(1)}%` : '—')
-
-  return (
-    <div className="mb-6 bg-white border border-gray-100 rounded-2xl p-4 sm:p-6 shadow-sm">
-      <h3 className="text-sm font-black text-indigo-900/60 uppercase tracking-widest mb-4 flex items-center gap-2">
-        <MousePointer size={16} />
-        Popups — Vistas, clics y CTR
-      </h3>
-      {loading ? (
-        <p className="text-sm text-gray-400">Cargando...</p>
-      ) : (
-        <div className="space-y-3">
-          {POPUP_KEYS.map(p => {
-            const s = stats[p.id] ?? { views: 0, clicks: 0, dismisses: 0, viewsToday: 0, clicksToday: 0 }
-            return (
-              <div key={p.id} className="bg-gray-50 p-4 rounded-xl border border-gray-100">
-                <p className="text-xs font-bold text-gray-600 mb-3">{p.label}</p>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
-                  <div>
-                    <p className="text-xl font-black text-indigo-600 leading-none">{s.views}</p>
-                    <p className="text-[10px] text-gray-400 mt-1 uppercase">Vistas (+{s.viewsToday} hoy)</p>
-                  </div>
-                  <div>
-                    <p className="text-xl font-black text-indigo-600 leading-none">{s.clicks}</p>
-                    <p className="text-[10px] text-gray-400 mt-1 uppercase">Clics (+{s.clicksToday} hoy)</p>
-                  </div>
-                  <div>
-                    <p className="text-xl font-black text-emerald-600 leading-none">{pct(s.clicks, s.views)}</p>
-                    <p className="text-[10px] text-gray-400 mt-1 uppercase">CTR</p>
-                  </div>
-                  <div>
-                    <p className="text-xl font-black text-gray-700 leading-none">{s.dismisses}</p>
-                    <p className="text-[10px] text-gray-400 mt-1 uppercase">Cerraron</p>
-                  </div>
-                  <div>
-                    <p className="text-xl font-black text-gray-700 leading-none">{pct(s.dismisses, s.views)}</p>
-                    <p className="text-[10px] text-gray-400 mt-1 uppercase">% cierre</p>
-                  </div>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
 
 function BannerClickStats() {
   const [stats, setStats] = useState<Record<string, { total: number; today: number }>>({})
@@ -462,11 +405,12 @@ function normalizeSearch(s: string): string {
 }
 
 export default function AdminPage() {
-  const [tab, setTab] = useState<'stats' | 'promos' | 'expired' | 'users' | 'entities' | 'form' | 'cleanup' | 'reports' | 'scheduler' | 'alertas' | 'pending' | 'newsletter' | 'analytics' | 'commerces-manager' | 'b2b'>('stats')
+  const [tab, setTab] = useState<'stats' | 'promos' | 'expired' | 'users' | 'entities' | 'form' | 'cleanup' | 'reports' | 'scheduler' | 'alertas' | 'pending' | 'newsletter' | 'analytics' | 'commerces-manager' | 'b2b' | 'popups'>('stats')
   const [subTab, setSubTab] = useState<string>('') // Para rubros en promos o sub-entidades
   const [entities, setEntities] = useState<Entities | null>(null)
   const [promos, setPromos] = useState<PromoFull[]>([])
   const [users, setUsers] = useState<User[]>([])
+  const [userDetail, setUserDetail] = useState<User | null>(null)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [success, setSuccess] = useState('')
@@ -1128,6 +1072,9 @@ export default function AdminPage() {
         <TabButton active={tab === 'b2b'} icon={Building2} onClick={() => setTab('b2b')}>
           Portal B2B
         </TabButton>
+        <TabButton active={tab === 'popups'} icon={MousePointer} onClick={() => setTab('popups')}>
+          Popups
+        </TabButton>
         <TabButton active={tab === 'expired'} icon={RefreshCw} onClick={() => setTab('expired')}>
           Expiradas
         </TabButton>
@@ -1211,7 +1158,6 @@ export default function AdminPage() {
 
             {/* Banner EM — clicks */}
             <BannerClickStats />
-            <PopupEngagementStats />
 
             {/* MercadoLibre OAuth */}
             <div className="mb-6 bg-white border border-gray-100 rounded-2xl p-4 shadow-sm">
@@ -1263,6 +1209,11 @@ export default function AdminPage() {
         {/* 🔹 TAB PORTAL B2B 🔹 */}
         {tab === 'b2b' && (
           <UserCommercesView />
+        )}
+
+        {/* 🔹 TAB POPUPS 🔹 */}
+        {tab === 'popups' && (
+          <PopupsView />
         )}
 
         {/* Alerts */}
@@ -1795,9 +1746,9 @@ export default function AdminPage() {
                         </button>
                       </td>
                       <td className="px-6 py-4">
-                        {u.financialProfile ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full">
-                            <Check size={10} /> Completo
+                        {u.financialProfile && (u.financialProfile._count.banks + u.financialProfile._count.cards + u.financialProfile._count.wallets) > 0 ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full" title={`${u.financialProfile._count.banks} bancos, ${u.financialProfile._count.cards} tarjetas, ${u.financialProfile._count.wallets} billeteras`}>
+                            <Check size={10} /> {u.financialProfile._count.banks}B / {u.financialProfile._count.cards}T / {u.financialProfile._count.wallets}W
                           </span>
                         ) : (
                           <span className="text-[10px] text-slate-300 font-semibold">Sin perfil</span>
@@ -1816,6 +1767,13 @@ export default function AdminPage() {
                         )}
                       </td>
                       <td className="px-6 py-4 text-right">
+                        <button
+                          onClick={() => setUserDetail(u)}
+                          className="p-2 text-slate-400 hover:text-slate-900 transition-colors"
+                          title="Ver datos personales"
+                        >
+                          <Search size={16} />
+                        </button>
                         <button className="p-2 text-slate-300 hover:text-red-500 transition-colors">
                           <Trash2 size={16} />
                         </button>
@@ -1824,6 +1782,92 @@ export default function AdminPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          </div>
+        )}
+
+        {userDetail && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setUserDetail(null)}>
+            <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto shadow-xl" onClick={e => e.stopPropagation()}>
+              <div className="sticky top-0 bg-white border-b border-slate-100 px-6 py-4 flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-black text-slate-900">{userDetail.name || 'Sin nombre'} {userDetail.lastName || ''}</p>
+                  <p className="text-[11px] text-slate-400">{userDetail.email}</p>
+                </div>
+                <button onClick={() => setUserDetail(null)} className="p-1.5 text-slate-400 hover:text-slate-900"><X size={18} /></button>
+              </div>
+
+              <div className="p-6 space-y-6">
+                <div>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Datos personales</p>
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div><span className="text-slate-400">Teléfono móvil:</span> <span className="font-semibold text-slate-900">{userDetail.phoneMobile || '—'}</span></div>
+                    <div><span className="text-slate-400">Teléfono fijo:</span> <span className="font-semibold text-slate-900">{userDetail.phoneFixed || '—'}</span></div>
+                    <div><span className="text-slate-400">Documento:</span> <span className="font-semibold text-slate-900">{userDetail.documentType && userDetail.documentNumber ? `${userDetail.documentType} ${userDetail.documentNumber}` : '—'}</span></div>
+                    <div><span className="text-slate-400">Email:</span> <span className="font-semibold text-slate-900">{userDetail.email}</span></div>
+                    <div className="col-span-2">
+                      <span className="text-slate-400">Dirección:</span>{' '}
+                      <span className="font-semibold text-slate-900">
+                        {[userDetail.addressStreet, userDetail.addressNumber].filter(Boolean).join(' ')}
+                        {userDetail.addressFloor ? `, piso ${userDetail.addressFloor}` : ''}
+                        {userDetail.addressApt ? ` dto ${userDetail.addressApt}` : ''}
+                        {userDetail.addressCity ? `, ${userDetail.addressCity}` : ''}
+                        {userDetail.addressState ? `, ${userDetail.addressState}` : ''}
+                        {userDetail.addressZipCode ? ` (${userDetail.addressZipCode})` : ''}
+                        {userDetail.addressCountry ? `, ${userDetail.addressCountry}` : ''}
+                        {!userDetail.addressStreet && !userDetail.addressCity ? '—' : ''}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Perfil financiero</p>
+                  {!userDetail.financialProfile || (userDetail.financialProfile._count.banks + userDetail.financialProfile._count.cards + userDetail.financialProfile._count.wallets === 0) ? (
+                    <p className="text-xs text-slate-400">Sin perfil financiero cargado.</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {userDetail.financialProfile.banks.length > 0 && (
+                        <div>
+                          <p className="text-[10px] font-bold text-slate-500 mb-1">Bancos ({userDetail.financialProfile.banks.length})</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {userDetail.financialProfile.banks.map((b, i) => (
+                              <span key={i} className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">{b.bank.name}</span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {userDetail.financialProfile.wallets.length > 0 && (
+                        <div>
+                          <p className="text-[10px] font-bold text-slate-500 mb-1">Billeteras ({userDetail.financialProfile.wallets.length})</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {userDetail.financialProfile.wallets.map((w, i) => (
+                              <span key={i} className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">{w.wallet.name}</span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {userDetail.financialProfile.cards.length > 0 && (
+                        <div>
+                          <p className="text-[10px] font-bold text-slate-500 mb-1">Tarjetas ({userDetail.financialProfile.cards.length})</p>
+                          <div className="space-y-1">
+                            {userDetail.financialProfile.cards.map((c, i) => (
+                              <div key={i} className="text-[11px] text-slate-600 bg-slate-50 rounded-lg px-2.5 py-1.5">
+                                {c.bank?.name || c.cardNetwork?.name
+                                  ? <>{c.bank?.name || 'Sin banco'} · {c.cardNetwork?.name || 'Sin red'}</>
+                                  : <>{c.wallet?.name ? `${c.wallet.name} (billetera)` : 'Sin entidad'}</>
+                                } · {c.cardType}{c.cardTier ? ` ${c.cardTier}` : ''}
+                                {c.lastFour ? ` · ****${c.lastFour}` : ''}
+                                {c.label ? ` (${c.label})` : ''}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -3371,6 +3415,7 @@ const SOURCE_LABELS: { label: string; value: string }[] = [
   { label: 'Santa Cruz',    value: 'bancosantacruz.com.ar' },
   { label: 'Supervielle',   value: 'supervielle.com.ar' },
   { label: 'Favacard',      value: 'promosfavacard.com.ar' },
+  { label: 'SportClub',     value: 'sportclub.com.ar' },
   { label: 'Vea',           value: 'vea.com.ar' },
   { label: 'VISA',          value: 'visa.com.ar' },
 ]

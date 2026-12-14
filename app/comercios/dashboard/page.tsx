@@ -1,15 +1,16 @@
 import React from 'react';
 import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/app/api/auth/[...nextauth]/route';
+import { authOptions } from '@/lib/authOptions';
 import { prisma } from '@/lib/prisma';
 
 export default async function CommerceDashboardOverview() {
   const session = await getServerSession(authOptions);
   
-  if (!session?.user?.id) return null;
+  const userId = (session?.user as { id?: string } | undefined)?.id;
+  if (!userId) return null;
 
   const userCommerces = await prisma.userCommerce.findMany({
-    where: { userId: session.user.id, status: 'APPROVED' },
+    where: { userId, status: 'APPROVED' },
     include: { commerce: true },
   });
 
