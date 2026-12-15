@@ -34,8 +34,11 @@ export default function OnboardingBanner({ isLoggedIn, hasProfile, profileReady 
 
   useEffect(() => {
     if (!profileReady) return
+    if (isLoggedIn && hasProfile) {
+      setVisible(false)
+      return
+    }
     if (localStorage.getItem(STORAGE_KEY)) return
-    if (isLoggedIn && hasProfile) return
     const saved = parseInt(localStorage.getItem(STEP_KEY) ?? '0', 10)
     setStep(isNaN(saved) ? 0 : Math.min(saved, steps.length - 1))
     setVisible(true)
