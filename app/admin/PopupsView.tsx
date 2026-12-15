@@ -205,6 +205,24 @@ export default function PopupsView() {
   const [form, setForm] = useState<FormState>(emptyForm())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [uploadingField, setUploadingField] = useState<'imageSrc' | 'imageSrcMobile' | null>(null)
+
+  const uploadImage = async (field: 'imageSrc' | 'imageSrcMobile', file: File) => {
+    setUploadingField(field)
+    setError(null)
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      const res = await fetch('/api/admin/popups/upload-image', { method: 'POST', body: formData })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? 'Error al subir la imagen')
+      setForm((f) => ({ ...f, [field]: data.url }))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Error al subir la imagen')
+    } finally {
+      setUploadingField(null)
+    }
+  }
 
   const load = async () => {
     setLoading(true)
@@ -466,10 +484,42 @@ export default function PopupsView() {
                   <div>
                     <label className={LABEL_CLS}>Imagen (desktop)</label>
                     <input className={FIELD_CLS} value={form.imageSrc} onChange={(e) => setForm({ ...form, imageSrc: e.target.value })} placeholder="https://.../banner.jpg" />
+                    <div className="mt-1 flex items-center gap-2">
+                      <label className="cursor-pointer text-[11px] font-semibold text-indigo-600 hover:text-indigo-700">
+                        {uploadingField === 'imageSrc' ? 'Subiendo...' : 'Subir imagen'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          disabled={uploadingField === 'imageSrc'}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0]
+                            e.target.value = ''
+                            if (file) uploadImage('imageSrc', file)
+                          }}
+                        />
+                      </label>
+                    </div>
                   </div>
                   <div>
                     <label className={LABEL_CLS}>Imagen (mobile, opcional)</label>
                     <input className={FIELD_CLS} value={form.imageSrcMobile} onChange={(e) => setForm({ ...form, imageSrcMobile: e.target.value })} />
+                    <div className="mt-1 flex items-center gap-2">
+                      <label className="cursor-pointer text-[11px] font-semibold text-indigo-600 hover:text-indigo-700">
+                        {uploadingField === 'imageSrcMobile' ? 'Subiendo...' : 'Subir imagen'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          disabled={uploadingField === 'imageSrcMobile'}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0]
+                            e.target.value = ''
+                            if (file) uploadImage('imageSrcMobile', file)
+                          }}
+                        />
+                      </label>
+                    </div>
                   </div>
                   <div className="sm:col-span-2">
                     <label className={LABEL_CLS}>Texto alternativo</label>
