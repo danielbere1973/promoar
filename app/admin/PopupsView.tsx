@@ -32,6 +32,8 @@ type Popup = {
   keyword: string | null
   mode: PopupMode
   href: string
+  hrefAndroid: string | null
+  hrefIos: string | null
   imageSrc: string | null
   imageSrcMobile: string | null
   imageAlt: string | null
@@ -64,6 +66,8 @@ type FormState = {
   keyword: string
   mode: PopupMode
   href: string
+  hrefAndroid: string
+  hrefIos: string
   imageSrc: string
   imageSrcMobile: string
   imageAlt: string
@@ -96,6 +100,8 @@ function emptyForm(): FormState {
     keyword: '',
     mode: 'CARD',
     href: '',
+    hrefAndroid: '',
+    hrefIos: '',
     imageSrc: '',
     imageSrcMobile: '',
     imageAlt: '',
@@ -129,6 +135,8 @@ function popupToForm(p: Popup): FormState {
     keyword: p.keyword || '',
     mode: p.mode,
     href: p.href,
+    hrefAndroid: p.hrefAndroid || '',
+    hrefIos: p.hrefIos || '',
     imageSrc: p.imageSrc || '',
     imageSrcMobile: p.imageSrcMobile || '',
     imageAlt: p.imageAlt || '',
@@ -162,6 +170,8 @@ function formToPayload(f: FormState) {
     keyword: f.targetType === 'KEYWORD' ? f.keyword.trim() || null : null,
     mode: f.mode,
     href: f.href,
+    hrefAndroid: f.hrefAndroid.trim() || null,
+    hrefIos: f.hrefIos.trim() || null,
     imageSrc: f.mode === 'IMAGE' ? f.imageSrc || null : null,
     imageSrcMobile: f.mode === 'IMAGE' ? f.imageSrcMobile || null : null,
     imageAlt: f.mode === 'IMAGE' ? f.imageAlt || null : null,
@@ -467,8 +477,18 @@ export default function PopupsView() {
               )}
 
               <div className="sm:col-span-2">
-                <label className={LABEL_CLS}>Link del CTA (externo)</label>
+                <label className={LABEL_CLS}>Link del CTA (externo, fallback genérico)</label>
                 <input className={FIELD_CLS} value={form.href} onChange={(e) => setForm({ ...form, href: e.target.value })} placeholder="https://..." />
+              </div>
+
+              <div>
+                <label className={LABEL_CLS}>Link Android (opcional, Play Store)</label>
+                <input className={FIELD_CLS} value={form.hrefAndroid} onChange={(e) => setForm({ ...form, hrefAndroid: e.target.value })} placeholder="https://play.google.com/..." />
+              </div>
+
+              <div>
+                <label className={LABEL_CLS}>Link iOS (opcional, App Store)</label>
+                <input className={FIELD_CLS} value={form.hrefIos} onChange={(e) => setForm({ ...form, hrefIos: e.target.value })} placeholder="https://apps.apple.com/..." />
               </div>
 
               <div className="sm:col-span-2">

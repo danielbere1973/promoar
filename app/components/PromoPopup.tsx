@@ -29,6 +29,8 @@ type PopupData = {
   bannerId: string
   mode: 'CARD' | 'IMAGE'
   href: string
+  hrefAndroid: string | null
+  hrefIos: string | null
   frequency: 'ALWAYS' | 'SESSION' | 'COOLDOWN' | 'ONCE_EVER'
   cooldownHours: number | null
 
@@ -201,6 +203,13 @@ export default function PromoPopup() {
 
   const c = popup
   const imageMode = c.mode === 'IMAGE' && !!c.imageSrc
+  const resolvedHref = (() => {
+    if (typeof navigator === 'undefined') return c.href
+    const ua = navigator.userAgent
+    if (c.hrefAndroid && /android/i.test(ua)) return c.hrefAndroid
+    if (c.hrefIos && /iPhone|iPad|iPod/i.test(ua)) return c.hrefIos
+    return c.href
+  })()
 
   const onCtaClick = () => {
     trackEvent(c.bannerId, 'click')
@@ -246,7 +255,7 @@ export default function PromoPopup() {
           {imageMode ? (
             <>
               <a
-                href={c.href}
+                href={resolvedHref}
                 target="_blank"
                 rel="noopener noreferrer sponsored"
                 onClick={onCtaClick}
@@ -314,7 +323,7 @@ export default function PromoPopup() {
 
                 <div className="mt-4 flex flex-col items-center gap-1">
                   <a
-                    href={c.href}
+                    href={resolvedHref}
                     target="_blank"
                     rel="noopener noreferrer sponsored"
                     onClick={onCtaClick}

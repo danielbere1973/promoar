@@ -77,6 +77,8 @@ export async function POST(req: NextRequest) {
       keyword: body.keyword || null,
       mode: body.mode || 'CARD',
       href: String(body.href),
+      hrefAndroid: body.hrefAndroid || null,
+      hrefIos: body.hrefIos || null,
       imageSrc: body.imageSrc || null,
       imageSrcMobile: body.imageSrcMobile || null,
       imageAlt: body.imageAlt || null,
