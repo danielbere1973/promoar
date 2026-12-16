@@ -386,7 +386,15 @@ export default function TourOverlay({ isAuthenticated, blocked, onStart, onFinis
     if (!seen) {
       onStart?.()
       const t = setTimeout(() => { setActive(true); updateRect(0) }, 3500)
-      return () => clearTimeout(t)
+      // Si el usuario nunca interactúa con el tour (no lo completa ni lo
+      // saltea), tourDone quedaría en false para siempre y bloquearía otros
+      // overlays que esperan este gate (ver OnboardingGateContext) — se
+      // libera igual después de un margen sobre el delay de aparición.
+      const release = setTimeout(() => onFinish?.(), 3500 + 30000)
+      return () => {
+        clearTimeout(t)
+        clearTimeout(release)
+      }
     }
   }, [updateRect, blocked])
 
