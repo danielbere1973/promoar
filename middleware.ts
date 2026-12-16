@@ -54,6 +54,10 @@ const PUBLIC_PATHS = [
   '/api/push',
   '/api/events',
   '/api/site-config',
+  // Resuelve el popup de campaña para visitantes sin sesión (PromoPopup.tsx).
+  // Sin esto, el middleware redirigía a /login (HTML, no JSON) y el fetch
+  // fallaba en silencio — el popup nunca llegaba a abrirse para deslogueados.
+  '/api/popups/active',
   '/api/og',
   '/ahorro_interactivo',
   '/ahorro-interactivo',
