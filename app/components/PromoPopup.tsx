@@ -2,9 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { useSession } from 'next-auth/react'
 import { X, Undo2 } from 'lucide-react'
-import { useOnboardingGate } from './OnboardingGateContext'
 
 /**
  * Popup de campaña, configurado desde el admin (modelo Popup, ver
@@ -19,9 +17,14 @@ import { useOnboardingGate } from './OnboardingGateContext'
  * Frecuencia por popup: ALWAYS, SESSION (sessionStorage), COOLDOWN
  * (localStorage + cooldownHours), ONCE_EVER (localStorage, para siempre).
  *
- * Para usuarios nuevos sin sesión, espera a que se resuelvan los demás
- * overlays de onboarding (selector de provincia, tour, prompt de instalar)
- * antes de arrancar su propio timer — ver OnboardingGateContext.
+ * Deliberadamente NO espera a otros overlays de onboarding (selector de
+ * provincia, tour, prompt de instalar): se probó esa coordinación vía
+ * OnboardingGateContext y en la práctica dependía de timers de respaldo de
+ * 30+ segundos que casi nunca llegaban a dispararse en un uso real de la
+ * página (con varias pestañas abiertas, el usuario rara vez queda inactivo
+ * tanto tiempo) — el popup directamente no aparecía para visitantes sin
+ * sesión. Se abandonó esa dependencia: el popup arranca su propio timer fijo
+ * apenas monta, sin mirar el estado de ningún otro overlay.
  */
 
 type PopupData = {
@@ -107,8 +110,6 @@ function markShown(popup: PopupData) {
 
 export default function PromoPopup() {
   const pathname = usePathname()
-  const { status } = useSession()
-  const { provinceSelectorDone, tourDone, installPromptDone } = useOnboardingGate()
   const [popup, setPopup] = useState<PopupData | null>(null)
   const [open, setOpen] = useState(false)
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -123,11 +124,8 @@ export default function PromoPopup() {
     return () => window.removeEventListener('promoar:search', onSearch)
   }, [])
 
-  const onboardingReady = status === 'authenticated' || (provinceSelectorDone && tourDone && installPromptDone)
-
   useEffect(() => {
     if (!pathname) return
-    if (!onboardingReady) return
 
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -172,7 +170,7 @@ export default function PromoPopup() {
       cancelled = true
       if (timer) clearTimeout(timer)
     }
-  }, [pathname, keyword, onboardingReady])
+  }, [pathname, keyword])
 
   const close = (reason: 'dismiss' | 'click' = 'dismiss') => {
     if (!popup) return
