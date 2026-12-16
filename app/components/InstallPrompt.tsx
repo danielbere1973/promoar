@@ -51,8 +51,16 @@ export default function InstallPrompt() {
     // se auto-resuelve o queda visible) para no superponer dos toasts.
     const INSTALL_DELAY = 9000
 
+    // Ventana de gracia: si en este tiempo no se disparó beforeinstallprompt
+    // (no-Android, o Android sin cumplir criterios de instalabilidad) ni es
+    // iOS, el prompt nunca va a mostrarse — hay que liberar el gate igual,
+    // si no el popup de campañas queda bloqueado para siempre en ese visitante.
+    const GATE_RELEASE_DELAY = INSTALL_DELAY + 500
+    let promptEligible = false
+
     const onBeforeInstallPrompt = (e: Event) => {
       e.preventDefault()
+      promptEligible = true
       setDeferredPrompt(e as BeforeInstallPromptEvent)
       setPlatform('android')
       setTimeout(() => setShow(true), INSTALL_DELAY)
@@ -61,6 +69,7 @@ export default function InstallPrompt() {
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt)
 
     if (isIOS()) {
+      promptEligible = true
       const timer = setTimeout(() => {
         setPlatform('ios')
         setShow(true)
@@ -71,7 +80,14 @@ export default function InstallPrompt() {
       }
     }
 
-    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt)
+    const releaseTimer = setTimeout(() => {
+      if (!promptEligible) setInstallPromptDone(true)
+    }, GATE_RELEASE_DELAY)
+
+    return () => {
+      clearTimeout(releaseTimer)
+      window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt)
+    }
   }, [pathname])
 
   if (pathname?.startsWith('/admin')) return null

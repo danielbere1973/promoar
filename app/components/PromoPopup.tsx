@@ -26,7 +26,6 @@ import { useOnboardingGate } from './OnboardingGateContext'
 
 type PopupData = {
   id: string
-  bannerId: string
   mode: 'CARD' | 'IMAGE'
   href: string
   hrefAndroid: string | null
@@ -177,7 +176,7 @@ export default function PromoPopup() {
 
   const close = (reason: 'dismiss' | 'click' = 'dismiss') => {
     if (!popup) return
-    if (reason === 'dismiss') trackEvent(popup.bannerId, 'dismiss')
+    if (reason === 'dismiss') trackEvent(popup.id, 'dismiss')
     setOpen(false)
     markShown(popup)
   }
@@ -187,7 +186,7 @@ export default function PromoPopup() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close()
     }
-    trackEvent(popup.bannerId, 'view')
+    trackEvent(popup.id, 'view')
     document.addEventListener('keydown', onKey)
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -212,7 +211,7 @@ export default function PromoPopup() {
   })()
 
   const onCtaClick = () => {
-    trackEvent(c.bannerId, 'click')
+    trackEvent(c.id, 'click')
     close('click')
   }
 
