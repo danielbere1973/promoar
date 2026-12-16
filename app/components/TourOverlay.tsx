@@ -386,17 +386,22 @@ export default function TourOverlay({ isAuthenticated, blocked, onStart, onFinis
     if (!seen) {
       onStart?.()
       const t = setTimeout(() => { setActive(true); updateRect(0) }, 3500)
-      // Si el usuario nunca interactúa con el tour (no lo completa ni lo
-      // saltea), tourDone quedaría en false para siempre y bloquearía otros
-      // overlays que esperan este gate (ver OnboardingGateContext) — se
-      // libera igual después de un margen sobre el delay de aparición.
-      const release = setTimeout(() => onFinish?.(), 3500 + 30000)
-      return () => {
-        clearTimeout(t)
-        clearTimeout(release)
-      }
+      return () => clearTimeout(t)
     }
   }, [updateRect, blocked])
+
+  // Gate de liberación independiente de `blocked`: si quedara atado al mismo
+  // efecto de arriba, cada vez que `blocked` pasa a true (ej. se abre el
+  // selector de provincia o el buscador) se cancela el timer y se reinicia
+  // desde cero al desbloquear — pudiendo no liberar nunca si hay suficiente
+  // actividad de UI. Corre una sola vez por montaje, sin depender de `blocked`.
+  useEffect(() => {
+    const seen = localStorage.getItem('promoar_tour_done')
+    if (seen) return
+    const release = setTimeout(() => onFinish?.(), 33500)
+    return () => clearTimeout(release)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const finish = () => {
     localStorage.setItem('promoar_tour_done', '1')
