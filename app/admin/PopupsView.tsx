@@ -28,7 +28,7 @@ type Popup = {
   frequency: PopupFrequency
   cooldownHours: number | null
   targetType: PopupTargetType
-  categorySlug: string | null
+  categorySlugs: string[]
   keyword: string | null
   mode: PopupMode
   href: string
@@ -62,7 +62,7 @@ type FormState = {
   frequency: PopupFrequency
   cooldownHours: string
   targetType: PopupTargetType
-  categorySlug: string
+  categorySlugs: string
   keyword: string
   mode: PopupMode
   href: string
@@ -96,7 +96,7 @@ function emptyForm(): FormState {
     frequency: 'COOLDOWN',
     cooldownHours: '24',
     targetType: 'NONE',
-    categorySlug: '',
+    categorySlugs: '',
     keyword: '',
     mode: 'CARD',
     href: '',
@@ -131,7 +131,7 @@ function popupToForm(p: Popup): FormState {
     frequency: p.frequency,
     cooldownHours: p.cooldownHours != null ? String(p.cooldownHours) : '24',
     targetType: p.targetType,
-    categorySlug: p.categorySlug || '',
+    categorySlugs: p.categorySlugs.join(', '),
     keyword: p.keyword || '',
     mode: p.mode,
     href: p.href,
@@ -166,7 +166,7 @@ function formToPayload(f: FormState) {
     frequency: f.frequency,
     cooldownHours: f.frequency === 'COOLDOWN' ? Number(f.cooldownHours) || 24 : null,
     targetType: f.targetType,
-    categorySlug: f.targetType === 'CATEGORY' ? f.categorySlug.trim() || null : null,
+    categorySlugs: f.targetType === 'CATEGORY' ? f.categorySlugs.split(',').map((s) => s.trim()).filter(Boolean) : [],
     keyword: f.targetType === 'KEYWORD' ? f.keyword.trim() || null : null,
     mode: f.mode,
     href: f.href,
@@ -199,7 +199,7 @@ function statusLabel(p: Popup): { label: string; className: string } {
 }
 
 function targetingLabel(p: Popup): string {
-  if (p.targetType === 'CATEGORY') return `Categoría: ${p.categorySlug ?? ''}`
+  if (p.targetType === 'CATEGORY') return `Categorías: ${p.categorySlugs.join(', ')}`
   if (p.targetType === 'KEYWORD') return `Keyword: ${p.keyword ?? ''}`
   return 'Fijo'
 }
@@ -465,8 +465,8 @@ export default function PopupsView() {
               </div>
               {form.targetType === 'CATEGORY' && (
                 <div>
-                  <label className={LABEL_CLS}>Slug de categoría</label>
-                  <input className={FIELD_CLS} value={form.categorySlug} onChange={(e) => setForm({ ...form, categorySlug: e.target.value })} placeholder="supermercados" />
+                  <label className={LABEL_CLS}>Slugs de categoría (separados por coma)</label>
+                  <input className={FIELD_CLS} value={form.categorySlugs} onChange={(e) => setForm({ ...form, categorySlugs: e.target.value })} placeholder="supermercados, combustible" />
                 </div>
               )}
               {form.targetType === 'KEYWORD' && (

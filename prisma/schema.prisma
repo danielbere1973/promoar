@@ -1007,9 +1007,9 @@ model Popup {
   frequency     PopupFrequency @default(COOLDOWN)
   cooldownHours Int?
 
-  targetType   PopupTargetType @default(NONE)
-  categorySlug String?
-  keyword      String?
+  targetType    PopupTargetType @default(NONE)
+  categorySlugs String[]
+  keyword       String?
 
   mode PopupMode @default(CARD)
   href String

@@ -19,7 +19,7 @@ async function isAuthorized(req: NextRequest): Promise<boolean> {
 
 const EDITABLE_FIELDS = [
   'name', 'active', 'priority', 'startsAt', 'endsAt', 'paths',
-  'frequency', 'cooldownHours', 'targetType', 'categorySlug', 'keyword',
+  'frequency', 'cooldownHours', 'targetType', 'categorySlugs', 'keyword',
   'mode', 'href', 'hrefAndroid', 'hrefIos', 'imageSrc', 'imageSrcMobile', 'imageAlt',
   'brand', 'badge', 'month', 'year', 'fromLabel', 'toLabel', 'kicker',
   'bigValue', 'footerPill', 'subline', 'ctaLabel', 'legal',
