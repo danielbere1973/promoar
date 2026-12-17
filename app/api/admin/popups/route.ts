@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
       frequency: body.frequency || 'COOLDOWN',
       cooldownHours: body.cooldownHours != null ? Number(body.cooldownHours) : 24,
       targetType: body.targetType || 'NONE',
-      categorySlug: body.categorySlug || null,
+      categorySlugs: Array.isArray(body.categorySlugs) ? body.categorySlugs.filter(Boolean) : [],
       keyword: body.keyword || null,
       mode: body.mode || 'CARD',
       href: String(body.href),
