@@ -10,6 +10,7 @@ import CommercesManagerView from './CommercesManagerView'
 import PopupsView from './PopupsView'
 import UserCommercesView from './UserCommercesView'
 import WarmCachePanel from './WarmCachePanel'
+import CategoryViewStats from './CategoryViewStats'
 import {
   Pencil, Trash2, Plus, X, Check, RefreshCw, Bot,
   Users, Building2, CreditCard, Layers, DollarSign, Wallet as WalletIcon,
@@ -1158,6 +1159,8 @@ export default function AdminPage() {
 
             {/* Banner EM — clicks */}
             <BannerClickStats />
+
+            <CategoryViewStats />
 
             {/* MercadoLibre OAuth */}
             <div className="mb-6 bg-white border border-gray-100 rounded-2xl p-4 shadow-sm">
