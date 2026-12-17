@@ -7,6 +7,7 @@ import { schemaItemList } from '@/lib/schema'
 import { getCachedCommerceBySlug } from '@/lib/cache/detailFetchers'
 import DetailPageShell from '@/app/components/DetailPageShell'
 import EntityPromoGrid from '@/app/components/EntityPromoGrid'
+import ViewTracker from '@/app/components/ViewTracker'
 import CommercePromosSection from './CommercePromosSection'
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://promoar.com.ar'
@@ -195,6 +196,7 @@ export default async function CommercePage({ params }: { params: { slug: string 
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
+      <ViewTracker categorySlug={commerce.defaultCategory?.slug} commerceSlug={commerce.slug} />
 
       {/* ── Header ── */}
       <div className="bg-[#1E3A5F] text-white">

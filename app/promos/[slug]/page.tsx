@@ -6,7 +6,7 @@ import { Metadata } from 'next'
 import BottomNav from '@/app/components/BottomNav'
 import BackButton from '@/app/components/BackButton'
 import BackLink from './BackLink'
-import CategoryViewTracker from './CategoryViewTracker'
+import ViewTracker from '@/app/components/ViewTracker'
 import PromoUnavailable from '@/app/components/PromoUnavailable'
 import DetailSidebar from './DetailSidebar'
 import DetailCTA from './DetailCTA'
@@ -427,7 +427,7 @@ export default async function PromoDetailPage({ params }: { params: { slug: stri
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <CategoryViewTracker categorySlug={promo.category.slug} />
+      <ViewTracker categorySlug={promo.category.slug} commerceSlug={promo.commerce.slug} />
       <DetailSidebar />
 
       <div className="flex-1 min-w-0 lg:overflow-y-auto">
