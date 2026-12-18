@@ -840,7 +840,16 @@ export async function getPromosData(params: PromoQueryParams, email?: string | n
   // DR-003/DR-004: candidate selection solo cuando forMe=true, sin filtros manuales
   // de requirements (bankIds/walletIds/etc — esos ya tienen su propio camino vía
   // reqFilter) y sin paginate (paginate ya usa el camino cacheado de arriba).
-  const useCandidates = useCandidateQuery && forMe && !isPublicCacheableView && Object.keys(reqFilter).length === 0
+  // BUG (14/12/2026): getCandidatePromosForProfile no tiene ningún filtro por
+  // comercio (es una query SQL cruda independiente de `where.commerce`, armado
+  // más arriba a partir de `commerceIds`) — con forMe=true, buscar un comercio
+  // en "Para Mí" entraba igual a este camino y el filtro de comercio se perdía
+  // por completo (solo funcionaba en "Todos", que no pasa por acá). Se excluye
+  // `commerceIds` del candidate selection igual que reqFilter, cayendo al
+  // camino viejo (findMany con `where.commerce` ya aplicado) cuando hay
+  // búsqueda de comercio activa.
+  const useCandidates = useCandidateQuery && forMe && !isPublicCacheableView &&
+    Object.keys(reqFilter).length === 0 && !commerceIds?.length
 
   type CandidatePerf = { queryMs: number; rows: number; hitLimit: boolean }
   const candidatePerfBox: { value: CandidatePerf | null } = { value: null }

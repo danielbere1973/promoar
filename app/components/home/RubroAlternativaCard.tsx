@@ -2,7 +2,8 @@
 import React from 'react'
 import LogoImg from '../LogoImg'
 import type { DecisionCandidate } from '@/lib/homeDecisionContract'
-import { buildCandidateCopy, visualIdentity, candidatePromo } from '@/lib/homeCopy'
+import { buildCandidateCopy, visualIdentity, candidatePromo, promoViewPayload } from '@/lib/homeCopy'
+import { useTracking } from '@/lib/useTracking'
 
 type Props = {
   alternativa: DecisionCandidate
@@ -16,14 +17,21 @@ type Props = {
 // medio+vigencia | reason dominante. Compacta a propósito: no repite todo lo
 // que ya muestra la principal.
 export default function RubroAlternativaCard({ alternativa, onOpenPromo, onOpenNearby, isGuest }: Props) {
+  const { track } = useTracking()
   const copy = buildCandidateCopy(alternativa)
   const identity = visualIdentity(alternativa)
   const commerceId = (alternativa.promo as any)?.commerceId ?? null
 
+  const openPromo = () => {
+    const payload = promoViewPayload(alternativa)
+    if (payload) track({ type: 'PROMO_VIEW', ...payload })
+    onOpenPromo(candidatePromo(alternativa))
+  }
+
   return (
     <div className="flex flex-col gap-1">
       <button
-        onClick={() => onOpenPromo(candidatePromo(alternativa))}
+        onClick={openPromo}
         className="w-full text-left flex items-center gap-3 bg-white dark:bg-[#0F2040] border border-[#E4E8EF] dark:border-slate-700 rounded-xl px-3 py-2.5 hover:border-[#1D3D6E]/40 dark:hover:border-[#3A6BC4]/50 transition-colors"
       >
         <LogoImg

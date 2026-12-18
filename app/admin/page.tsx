@@ -8,6 +8,7 @@ import PendingPromosTab from './PendingPromosTab'
 import { NewsletterEditor } from './NewsletterEditor'
 import CommercesManagerView from './CommercesManagerView'
 import PopupsView from './PopupsView'
+import BannersView from './BannersView'
 import UserCommercesView from './UserCommercesView'
 import WarmCachePanel from './WarmCachePanel'
 import CategoryViewStats from './CategoryViewStats'
@@ -15,7 +16,7 @@ import {
   Pencil, Trash2, Plus, X, Check, RefreshCw, Bot,
   Users, Building2, CreditCard, Layers, DollarSign, Wallet as WalletIcon,
   Tag, ChevronRight, Search, ShieldAlert, ShieldCheck, TrendingUp, CalendarClock, Play, Pause, CheckCircle, AlertCircle, Clock,
-  GitMerge, Link2, Bell, ClipboardList, Mail, Send, Eye, Users2, History, Sparkles, Store, MousePointer
+  GitMerge, Link2, Bell, ClipboardList, Mail, Send, Eye, Users2, History, Sparkles, Store, MousePointer, Image as ImageIcon
 } from 'lucide-react'
 
 // ─── Types ───────────────────────────────────────────────────
@@ -290,9 +291,6 @@ const GRUPO_LABEL: Record<ScraperGroup, string> = {
 
 const MODO_CATEGORIAS = ['Supermercados', 'Combustible', 'Tecnologia', 'Petshops', 'Gastronomia', 'Transporte', 'Farmacias', 'Indumentaria']
 
-// ─── Main Component ───────────────────────────────────────────
-const ADMIN_PIN = process.env.NEXT_PUBLIC_ADMIN_PIN ?? '1234'
-
 const BANNER_KEYS = [
   { id: 'estacion_mascotera', label: 'Estación Mascotera' },
   { id: 'coto', label: 'Coto' },
@@ -351,6 +349,9 @@ function BannerClickStats() {
   )
 }
 
+// ─── Main Component ───────────────────────────────────────────
+const ADMIN_PIN = process.env.NEXT_PUBLIC_ADMIN_PIN ?? '1234'
+
 function PinGuard({ children }: { children: React.ReactNode }) {
   const [unlocked, setUnlocked] = useState(() => {
     if (typeof window === 'undefined') return false
@@ -406,8 +407,8 @@ function normalizeSearch(s: string): string {
 }
 
 export default function AdminPage() {
-  const [tab, setTab] = useState<'stats' | 'promos' | 'expired' | 'users' | 'entities' | 'form' | 'cleanup' | 'reports' | 'scheduler' | 'alertas' | 'pending' | 'newsletter' | 'analytics' | 'commerces-manager' | 'b2b' | 'popups'>('stats')
-  const [subTab, setSubTab] = useState<string>('') // Para rubros en promos o sub-entidades
+  const [tab, setTab] = useState<'stats' | 'promos' | 'expired' | 'users' | 'entities' | 'form' | 'cleanup' | 'reports' | 'scheduler' | 'alertas' | 'pending' | 'newsletter' | 'analytics' | 'commerces-manager' | 'b2b' | 'marketing'>('stats')
+  const [subTab, setSubTab] = useState<string>('') // Para rubros en promos, sub-entidades o sub-accesos de Marketing
   const [entities, setEntities] = useState<Entities | null>(null)
   const [promos, setPromos] = useState<PromoFull[]>([])
   const [users, setUsers] = useState<User[]>([])
@@ -1073,8 +1074,8 @@ export default function AdminPage() {
         <TabButton active={tab === 'b2b'} icon={Building2} onClick={() => setTab('b2b')}>
           Portal B2B
         </TabButton>
-        <TabButton active={tab === 'popups'} icon={MousePointer} onClick={() => setTab('popups')}>
-          Popups
+        <TabButton active={tab === 'marketing'} icon={MousePointer} onClick={() => { setTab('marketing'); setSubTab('popups') }}>
+          Marketing
         </TabButton>
         <TabButton active={tab === 'expired'} icon={RefreshCw} onClick={() => setTab('expired')}>
           Expiradas
@@ -1214,9 +1215,17 @@ export default function AdminPage() {
           <UserCommercesView />
         )}
 
-        {/* 🔹 TAB POPUPS 🔹 */}
-        {tab === 'popups' && (
-          <PopupsView />
+        {/* 🔹 TAB MARKETING (Popups + Banners) 🔹 */}
+        {tab === 'marketing' && (
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+            <div className="space-y-1">
+              <EntitySubTab active={subTab === 'popups'} icon={MousePointer} onClick={() => setSubTab('popups')}>Popups</EntitySubTab>
+              <EntitySubTab active={subTab === 'banners'} icon={ImageIcon} onClick={() => setSubTab('banners')}>Banners</EntitySubTab>
+            </div>
+            <div className="md:col-span-3">
+              {subTab === 'banners' ? <BannersView /> : <PopupsView />}
+            </div>
+          </div>
         )}
 
         {/* Alerts */}

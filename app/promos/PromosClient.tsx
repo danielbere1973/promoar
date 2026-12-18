@@ -20,6 +20,7 @@ import { migrateGuestProfile } from '@/lib/migrateGuestProfile'
 import { trackRecommendationEvent } from '@/lib/recommendationEvents'
 import { buildQuickSelectorOptions, filterPayloadBySelection } from '@/lib/homeQuickSelector'
 import { useOnboardingGate } from '../components/OnboardingGateContext'
+import { useTracking } from '@/lib/useTracking'
 
 const PromoDetailSheet = dynamic(() => import('../components/PromoDetailSheet'), { ssr: false })
 const ProvinceSelector = dynamic(() => import('../components/ProvinceSelector'), { ssr: false })
@@ -39,6 +40,7 @@ type UserProfile = {
 export default function PromosClient({ children }: { children?: React.ReactNode }) {
   const router = useRouter()
   const { status } = useSession()
+  const { track } = useTracking()
 
   const [splashDone, setSplashDone] = useState(false)
   const [province, setProvince] = useState<string | null>(null)
@@ -114,8 +116,9 @@ export default function PromosClient({ children }: { children?: React.ReactNode 
   const handleOpenPromo = useCallback((promo: unknown) => setDetailPromo(promo), [])
   const handleCloseDetail = useCallback(() => setDetailPromo(null), [])
   const handleOpenNearby = useCallback((commerceId: string, commerceName: string) => {
+    track({ type: 'COMMERCE_CLICK', commerceName, source: 'dashboard' })
     setNearbyTarget({ commerceId, commerceName })
-  }, [])
+  }, [track])
   const handleCloseNearby = useCallback(() => setNearbyTarget(null), [])
   const handleGoToProfile = useCallback(() => {
     router.push(status === 'authenticated' ? '/perfil?tab=finance' : '/registro')

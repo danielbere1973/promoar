@@ -59,6 +59,12 @@ const PUBLIC_PATHS = [
   // fallaba en silencio — el popup nunca llegaba a abrirse para deslogueados.
   '/api/popups/active',
   '/api/og',
+  // Endpoint público (sin sesión) que consumen PromoPopup.tsx y
+  // DynamicAdBanner.tsx — ver memoria "popup_middleware_fix": si falta acá,
+  // el middleware redirige a /login (HTML) para visitantes sin sesión y el
+  // fetch del cliente falla en silencio.
+  '/api/popups/active',
+  '/api/banners/active',
   '/ahorro_interactivo',
   '/ahorro-interactivo',
 ]

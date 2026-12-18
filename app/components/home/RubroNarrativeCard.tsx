@@ -2,7 +2,8 @@
 import React from 'react'
 import LogoImg from '../LogoImg'
 import type { DecisionCandidate, RubroDisplayInfo } from '@/lib/homeDecisionContract'
-import { buildCandidateCopy, visualIdentity, candidatePromo } from '@/lib/homeCopy'
+import { buildCandidateCopy, visualIdentity, candidatePromo, promoViewPayload } from '@/lib/homeCopy'
+import { useTracking } from '@/lib/useTracking'
 
 type Props = {
   rubro: RubroDisplayInfo
@@ -18,9 +19,16 @@ type Props = {
 // después el resto de los Facts. Alternativas del rubro debajo, en filas
 // simples (no chips comprimidos — mobile tiene más alto que ancho).
 export default function RubroNarrativeCard({ rubro, principal, alternativas, onOpenPromo, onOpenNearby, isGuest }: Props) {
+  const { track } = useTracking()
   const copy = buildCandidateCopy(principal)
   const identity = visualIdentity(principal)
   const commerceId = (principal.promo as any)?.commerceId ?? null
+
+  const openPromo = (candidate: DecisionCandidate) => {
+    const payload = promoViewPayload(candidate)
+    if (payload) track({ type: 'PROMO_VIEW', ...payload })
+    onOpenPromo(candidatePromo(candidate))
+  }
 
   return (
     <div className="w-full">
@@ -30,7 +38,7 @@ export default function RubroNarrativeCard({ rubro, principal, alternativas, onO
       </div>
 
       <div className="mx-4 rounded-3xl bg-white dark:bg-[#0F2040] border border-[#E4E8EF] dark:border-slate-700 overflow-hidden">
-        <button onClick={() => onOpenPromo(candidatePromo(principal))} className="w-full text-left p-4">
+        <button onClick={() => openPromo(principal)} className="w-full text-left p-4">
           <h2 className="text-[15px] font-black text-[#0D1B2E] dark:text-white leading-snug mb-3">
             {copy.narrativeTitle}
           </h2>
@@ -138,7 +146,7 @@ export default function RubroNarrativeCard({ rubro, principal, alternativas, onO
             return (
               <div key={alt.facts.commerceName} className="flex flex-col gap-1">
                 <button
-                  onClick={() => onOpenPromo(candidatePromo(alt))}
+                  onClick={() => openPromo(alt)}
                   className="w-full flex items-center gap-3 bg-[#F7F8FA] dark:bg-slate-800/60 border border-[#E4E8EF] dark:border-slate-700 rounded-2xl px-3 py-2.5 text-left"
                 >
                   <LogoImg
