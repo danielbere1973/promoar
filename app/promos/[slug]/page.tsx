@@ -9,6 +9,7 @@ import BackLink from './BackLink'
 import PromoUnavailable from '@/app/components/PromoUnavailable'
 import DetailSidebar from './DetailSidebar'
 import DetailCTA from './DetailCTA'
+import PromoViewTracker from './PromoViewTracker'
 import { schemaOffer } from '@/lib/schema'
 import { PROMO_DETAIL_TAG } from '@/lib/cache/detailCache'
 import { getCachedPromoBySlug, getCachedPromoAuxBundle } from '@/lib/cache/detailFetchers'
@@ -524,6 +525,18 @@ export default async function PromoDetailPage({ params }: { params: { slug: stri
             </div>
           )}
         </div>
+
+        <PromoViewTracker
+          promoId={promo.id}
+          promoTitle={promo.title}
+          commerceName={promo.commerce.name}
+          categorySlug={promo.category.slug}
+          discount={
+            bestDiscount && (bestDiscount.discountType === 'PERCENTAGE_REINTEGRO' || bestDiscount.discountType === 'PERCENTAGE_DESCUENTO' || bestDiscount.discountType === 'BONIFICACION')
+              ? bestDiscount.discountValue
+              : undefined
+          }
+        />
 
         {/* ── CTA unificado: beneficio explícito, copy según estado de sesión ── */}
         <DetailCTA />

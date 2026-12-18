@@ -8,13 +8,14 @@ import PendingPromosTab from './PendingPromosTab'
 import { NewsletterEditor } from './NewsletterEditor'
 import CommercesManagerView from './CommercesManagerView'
 import PopupsView from './PopupsView'
+import BannersView from './BannersView'
 import UserCommercesView from './UserCommercesView'
 import WarmCachePanel from './WarmCachePanel'
 import {
   Pencil, Trash2, Plus, X, Check, RefreshCw, Bot,
   Users, Building2, CreditCard, Layers, DollarSign, Wallet as WalletIcon,
   Tag, ChevronRight, Search, ShieldAlert, ShieldCheck, TrendingUp, CalendarClock, Play, Pause, CheckCircle, AlertCircle, Clock,
-  GitMerge, Link2, Bell, ClipboardList, Mail, Send, Eye, Users2, History, Sparkles, Store, MousePointer
+  GitMerge, Link2, Bell, ClipboardList, Mail, Send, Eye, Users2, History, Sparkles, Store, MousePointer, Image as ImageIcon
 } from 'lucide-react'
 
 // ─── Types ───────────────────────────────────────────────────
@@ -292,64 +293,6 @@ const MODO_CATEGORIAS = ['Supermercados', 'Combustible', 'Tecnologia', 'Petshops
 // ─── Main Component ───────────────────────────────────────────
 const ADMIN_PIN = process.env.NEXT_PUBLIC_ADMIN_PIN ?? '1234'
 
-const BANNER_KEYS = [
-  { id: 'estacion_mascotera', label: 'Estación Mascotera' },
-  { id: 'coto', label: 'Coto' },
-  { id: 'modo', label: 'MODO' },
-  { id: 'galicia', label: 'Galicia' },
-  { id: 'carrefour', label: 'Carrefour' },
-  { id: 'santander', label: 'Santander' },
-]
-
-function BannerClickStats() {
-  const [stats, setStats] = useState<Record<string, { total: number; today: number }>>({})
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    const today = new Date().toISOString().slice(0, 10)
-    fetch('/api/admin/site-config').then(r => r.json()).then((d: Record<string, string>) => {
-      const newStats: Record<string, { total: number; today: number }> = {}
-      for (const banner of BANNER_KEYS) {
-        newStats[banner.id] = {
-          total: parseInt(d[`banner_${banner.id}_clicks_total`] ?? '0') || 0,
-          today: parseInt(d[`banner_${banner.id}_clicks_${today}`] ?? '0') || 0,
-        }
-      }
-      setStats(newStats)
-    }).catch(() => {}).finally(() => setLoading(false))
-  }, [])
-
-  return (
-    <div className="mb-6 bg-white border border-gray-100 rounded-2xl p-4 sm:p-6 shadow-sm">
-      <h3 className="text-sm font-black text-indigo-900/60 uppercase tracking-widest mb-4 flex items-center gap-2">
-        <MousePointer size={16} />
-        Banners Publicitarios — Clics
-      </h3>
-      {loading ? (
-        <p className="text-sm text-gray-400">Cargando...</p>
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-          {BANNER_KEYS.map(b => (
-            <div key={b.id} className="bg-gray-50 p-4 rounded-xl border border-gray-100 flex flex-col justify-between">
-              <p className="text-xs font-bold text-gray-600 mb-2">{b.label}</p>
-              <div className="flex justify-between items-end">
-                <div>
-                  <p className="text-xl font-black text-indigo-600 leading-none">{stats[b.id]?.total ?? 0}</p>
-                  <p className="text-[10px] text-gray-400 mt-1 uppercase">Total</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-base font-bold text-emerald-600 leading-none">+{stats[b.id]?.today ?? 0}</p>
-                  <p className="text-[10px] text-gray-400 mt-1 uppercase">Hoy</p>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
 function PinGuard({ children }: { children: React.ReactNode }) {
   const [unlocked, setUnlocked] = useState(() => {
     if (typeof window === 'undefined') return false
@@ -405,8 +348,8 @@ function normalizeSearch(s: string): string {
 }
 
 export default function AdminPage() {
-  const [tab, setTab] = useState<'stats' | 'promos' | 'expired' | 'users' | 'entities' | 'form' | 'cleanup' | 'reports' | 'scheduler' | 'alertas' | 'pending' | 'newsletter' | 'analytics' | 'commerces-manager' | 'b2b' | 'popups'>('stats')
-  const [subTab, setSubTab] = useState<string>('') // Para rubros en promos o sub-entidades
+  const [tab, setTab] = useState<'stats' | 'promos' | 'expired' | 'users' | 'entities' | 'form' | 'cleanup' | 'reports' | 'scheduler' | 'alertas' | 'pending' | 'newsletter' | 'analytics' | 'commerces-manager' | 'b2b' | 'marketing'>('stats')
+  const [subTab, setSubTab] = useState<string>('') // Para rubros en promos, sub-entidades o sub-accesos de Marketing
   const [entities, setEntities] = useState<Entities | null>(null)
   const [promos, setPromos] = useState<PromoFull[]>([])
   const [users, setUsers] = useState<User[]>([])
@@ -1072,8 +1015,8 @@ export default function AdminPage() {
         <TabButton active={tab === 'b2b'} icon={Building2} onClick={() => setTab('b2b')}>
           Portal B2B
         </TabButton>
-        <TabButton active={tab === 'popups'} icon={MousePointer} onClick={() => setTab('popups')}>
-          Popups
+        <TabButton active={tab === 'marketing'} icon={MousePointer} onClick={() => { setTab('marketing'); setSubTab('popups') }}>
+          Marketing
         </TabButton>
         <TabButton active={tab === 'expired'} icon={RefreshCw} onClick={() => setTab('expired')}>
           Expiradas
@@ -1156,9 +1099,6 @@ export default function AdminPage() {
 
             <WarmCachePanel />
 
-            {/* Banner EM — clicks */}
-            <BannerClickStats />
-
             {/* MercadoLibre OAuth */}
             <div className="mb-6 bg-white border border-gray-100 rounded-2xl p-4 shadow-sm">
               <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">MercadoLibre — Autorización API</p>
@@ -1211,9 +1151,17 @@ export default function AdminPage() {
           <UserCommercesView />
         )}
 
-        {/* 🔹 TAB POPUPS 🔹 */}
-        {tab === 'popups' && (
-          <PopupsView />
+        {/* 🔹 TAB MARKETING (Popups + Banners) 🔹 */}
+        {tab === 'marketing' && (
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+            <div className="space-y-1">
+              <EntitySubTab active={subTab === 'popups'} icon={MousePointer} onClick={() => setSubTab('popups')}>Popups</EntitySubTab>
+              <EntitySubTab active={subTab === 'banners'} icon={ImageIcon} onClick={() => setSubTab('banners')}>Banners</EntitySubTab>
+            </div>
+            <div className="md:col-span-3">
+              {subTab === 'banners' ? <BannersView /> : <PopupsView />}
+            </div>
+          </div>
         )}
 
         {/* Alerts */}

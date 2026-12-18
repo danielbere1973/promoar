@@ -2,7 +2,8 @@
 import React from 'react'
 import LogoImg from '../LogoImg'
 import type { DecisionCandidate, RubroDisplayInfo } from '@/lib/homeDecisionContract'
-import { buildCandidateCopy, visualIdentity, candidatePromo } from '@/lib/homeCopy'
+import { buildCandidateCopy, visualIdentity, candidatePromo, promoViewPayload } from '@/lib/homeCopy'
+import { useTracking } from '@/lib/useTracking'
 
 type Props = {
   rubro: RubroDisplayInfo
@@ -18,9 +19,16 @@ type Props = {
 // la capa de copy (lib/homeCopy.ts). No lee `promo` para renderizar: solo lo
 // reenvía como handle opaco al click.
 export default function RubroPrincipalCard({ rubro, principal, onOpenPromo, onOpenNearby, isGuest }: Props) {
+  const { track } = useTracking()
   const copy = buildCandidateCopy(principal)
   const identity = visualIdentity(principal)
   const commerceId = (principal.promo as any)?.commerceId ?? null
+
+  const openPromo = () => {
+    const payload = promoViewPayload(principal)
+    if (payload) track({ type: 'PROMO_VIEW', ...payload })
+    onOpenPromo(candidatePromo(principal))
+  }
 
   return (
     <div className="w-full">
@@ -30,7 +38,7 @@ export default function RubroPrincipalCard({ rubro, principal, onOpenPromo, onOp
       </div>
 
       <button
-        onClick={() => onOpenPromo(candidatePromo(principal))}
+        onClick={openPromo}
         className="w-full text-left grid grid-cols-[96px_1fr] lg:grid-cols-[140px_minmax(0,280px)_1fr] bg-white dark:bg-[#0F2040] border border-[#E4E8EF] dark:border-slate-700 rounded-2xl overflow-hidden hover:border-[#1D3D6E]/40 dark:hover:border-[#3A6BC4]/50 hover:shadow-[0_8px_24px_rgba(29,61,110,0.12)] transition-all group"
       >
         <div className="relative flex items-center justify-center p-4 row-span-2 lg:row-span-1 border-r border-[#F0F2F5] dark:border-slate-700">

@@ -1037,6 +1037,27 @@ model Popup {
   @@map("popups")
 }
 
+model AdBanner {
+  id       String   @id @default(cuid())
+  name     String
+  active   Boolean  @default(true)
+  priority Int      @default(0)
+  startsAt DateTime?
+  endsAt   DateTime?
+
+  href       String
+  entityName String?
+
+  imageSrc       String
+  imageSrcMobile String?
+  imageAlt       String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("ad_banners")
+}
+
 model NewsletterLog {
   id      String   @id @default(cuid())
   subject String

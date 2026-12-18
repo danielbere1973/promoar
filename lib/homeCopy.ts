@@ -208,3 +208,28 @@ export function visualIdentity(candidate: DecisionCandidate): VisualIdentity {
 export function candidatePromo(candidate: DecisionCandidate): unknown {
   return candidate.promo
 }
+
+// ─── Payload de tracking (PROMO_VIEW) — mismo cálculo que benefitDisplay,
+// pero como número para analytics en vez de string para UI. Vive acá, no en
+// los componentes de Home, por la misma regla de "no tocar `promo` crudo". ──
+export interface PromoViewTrackingPayload {
+  promoId: string
+  promoTitle: string
+  commerceName: string
+  categorySlug: string
+  discount?: number
+}
+
+export function promoViewPayload(candidate: DecisionCandidate): PromoViewTrackingPayload | null {
+  const promo = candidate.promo as { id?: string; title?: string; category?: { slug?: string | null } } | null
+  if (!promo?.id) return null
+  const benefit = candidate.facts.benefit
+  const discount = benefit.kind === 'pct_off' || benefit.kind === 'reintegro' ? benefit.pct : undefined
+  return {
+    promoId: promo.id,
+    promoTitle: promo.title ?? candidate.facts.commerceName,
+    commerceName: candidate.facts.commerceName,
+    categorySlug: promo.category?.slug ?? '',
+    discount,
+  }
+}

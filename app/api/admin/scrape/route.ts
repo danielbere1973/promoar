@@ -369,29 +369,45 @@ export async function POST(req: NextRequest) {
       if (!hasDiscount) continue;
 
       // ── Categoría ─────────────────────────────────────────────────────────
-      // Precedencia (RFC Club La Nación multi-beneficio, 12/8/2026): la señal de
-      // contenido (beneficio/scraper) pesa más que la curación por comercio,
-      // porque un mismo comercio puede tener beneficios de distinto rubro
-      // (ej. YPF: combustible vs. lubricante vs. tienda). defaultCategoryId
-      // queda como fallback, no como override — antes corría primero y forzaba
-      // TODOS los beneficios de un comercio a su categoría curada.
-      // 1. Categoría del scraper (ya puede incluir su propia cascada interna
-      //    beneficio-scoped > taxonomía de origen > nombre de comercio, ver clublanacion.ts)
-      let catMatch: typeof categories[number] | undefined = categories.find(c =>
-        normalizeStr(c.name) === normalizeStr(p.categoria ?? '')
-      );
-      // 2. detectCategoria sobre comercio+título como fallback genérico
-      if (!catMatch) {
-        const detected = detectCategoria(`${p.storeName ?? ''} ${p.title ?? ''}`);
-        if (detected) {
-          catMatch = categories.find(c => normalizeStr(c.name) === normalizeStr(detected));
-        }
+      // Precedencia (fix 14/12/2026 — ver "Sincronización de categorías
+      // comercio↔promo", regresión detectada): defaultCategoryId del comercio
+      // (curación manual) pisa al scraper para la gran mayoría de los casos —
+      // confirmado en DB que la precedencia "contenido primero" del RFC del
+      // 12/8/2026 (commit 04f5858) generó 524 comercios con promos repartidas
+      // en categorías distintas (ej. Farmacity con promos en "Salud y Belleza"
+      // en vez de "Farmacias", Havanna repartido en 3 categorías), revirtiendo
+      // sin querer el fix original del 17/6/2026.
+      // Excepción explícita: Club La Nación (source === 'club-lanacion') sí
+      // necesita que gane la señal de contenido, porque reparte beneficios de
+      // un mismo comercio en rubros genuinamente distintos (ej. YPF:
+      // combustible vs. lubricante vs. tienda) — ese caso puntual usa la
+      // cascada propia del scraper (ver clublanacion.ts) en vez de forzar la
+      // categoría curada del comercio.
+      let catMatch: typeof categories[number] | undefined;
+      const contentCategoryWins = p.source === 'club-lanacion';
+      if (contentCategoryWins) {
+        catMatch = categories.find(c =>
+          normalizeStr(c.name) === normalizeStr(p.categoria ?? '')
+        );
       }
-      // 3. defaultCategoryId del comercio (curado manualmente) — último fallback antes de Sin Categoría
+      // 1. defaultCategoryId del comercio (curado manualmente)
       if (!catMatch && p.storeName) {
         const knownCom = (commerces as any[]).find((c: any) => normalizeStr(c.name) === normalizeStr(p.storeName ?? ''));
         if (knownCom?.defaultCategoryId) {
           catMatch = categories.find(c => c.id === knownCom.defaultCategoryId) ?? undefined;
+        }
+      }
+      // 2. Categoría del scraper (si el comercio no tiene curación propia)
+      if (!catMatch) {
+        catMatch = categories.find(c =>
+          normalizeStr(c.name) === normalizeStr(p.categoria ?? '')
+        );
+      }
+      // 3. detectCategoria sobre comercio+título como fallback genérico
+      if (!catMatch) {
+        const detected = detectCategoria(`${p.storeName ?? ''} ${p.title ?? ''}`);
+        if (detected) {
+          catMatch = categories.find(c => normalizeStr(c.name) === normalizeStr(detected));
         }
       }
       if (!catMatch) {
