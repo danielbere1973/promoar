@@ -779,25 +779,38 @@ export async function POST(req: NextRequest) {
 
     // ── FASE 2: Pre-cargar promos existentes con fingerprint ──────────────────
     // Cargamos todas las promos de los comercios involucrados (IN es mucho más eficiente
-    // que un OR con 1000+ condiciones individuales que puede truncar o fallar en Neon)
+    // que un OR con 1000+ condiciones individuales que puede truncar o fallar en Neon).
+    // Trocear en chunks (18/12/2026): con scrapers de alto volumen (ej. Macro, que puede
+    // involucrar 3000+ comercios distintos en una sola corrida) un único IN con miles de
+    // ids + requirements anidados generaba un resultset tan grande que Postgres tiraba
+    // "out of memory" (code 53200) incluso en un compute de 1 CU — el problema no era
+    // RAM insuficiente sino el tamaño del plan/resultset de una sola query. Pedirlo en
+    // lotes de 300 ids mantiene cada query acotada sin cambiar el resultado final.
     const involvedCommerceIds = [...new Set(resolvedItems.map(i => i.commerceId))]
-    const existingPromos = await prisma.promo.findMany({
-      where: {
-        commerceId: { in: involvedCommerceIds }
-      },
-      select: {
-        id: true, title: true, commerceId: true, sourceUrl: true, source: true, externalId: true, slug: true, status: true,
-        validFrom: true, validUntil: true, validDays: true, maxDiscountPct: true, isCSIOnly: true,
-        salesChannel: true, categoryId: true, commerceNote: true, validFromHour: true, validToHour: true,
-        requirements: {
-          select: {
-            bankId: true, walletId: true, cardNetworkId: true, cardSegmentId: true,
-            discountType: true, discountValue: true, paymentChannel: true, cardType: true,
-            cap: true, capPeriod: true, minPurchase: true,
-          }
+    const COMMERCE_CHUNK = 300;
+    const selectExistingPromo = {
+      id: true, title: true, commerceId: true, sourceUrl: true, source: true, externalId: true, slug: true, status: true,
+      validFrom: true, validUntil: true, validDays: true, maxDiscountPct: true, isCSIOnly: true,
+      salesChannel: true, categoryId: true, commerceNote: true, validFromHour: true, validToHour: true,
+      requirements: {
+        select: {
+          bankId: true, walletId: true, cardNetworkId: true, cardSegmentId: true,
+          discountType: true, discountValue: true, paymentChannel: true, cardType: true,
+          cap: true, capPeriod: true, minPurchase: true,
         }
       }
-    });
+    } as const;
+    const existingPromos: Array<Awaited<ReturnType<typeof prisma.promo.findFirstOrThrow<{ select: typeof selectExistingPromo }>>>> = [];
+    for (let i = 0; i < involvedCommerceIds.length; i += COMMERCE_CHUNK) {
+      const chunk = involvedCommerceIds.slice(i, i + COMMERCE_CHUNK);
+      const batch = await prisma.promo.findMany({
+        where: {
+          commerceId: { in: chunk }
+        },
+        select: selectExistingPromo
+      });
+      existingPromos.push(...batch);
+    }
 
     // Una URL es clave única si tiene # (fragmento) O si contiene /detalle/ con un ID numérico
     const isUniqueUrl = (url?: string | null) =>
@@ -816,7 +829,14 @@ export async function POST(req: NextRequest) {
     const byExternalId = new Map(
       existingPromos.filter(p => p.source && p.externalId).map(p => [`${p.source}|${p.externalId}`, p])
     );
-    const existingSlugs = new Set((await prisma.promo.findMany({ select: { slug: true } })).map(p => p.slug).filter(Boolean));
+    // Acotado (18/12/2026): antes traía el slug de TODA la tabla Promo (78000+ filas)
+    // sin filtro, sumando presión de memoria a la query de arriba en runs de alto volumen.
+    // Solo hace falta chequear colisión contra los baseSlug que este run va a generar.
+    const candidateBaseSlugs = [...new Set(resolvedItems.map(i => i.baseSlug))];
+    const existingSlugs = new Set(
+      (await prisma.promo.findMany({ where: { slug: { in: candidateBaseSlugs } }, select: { slug: true } }))
+        .map(p => p.slug).filter(Boolean)
+    );
 
     // Deduplicar resolvedItems: si el mismo (commerceId, título normalizado) aparece
     // varias veces (distintos slots MODO para el mismo comercio), quedarse con el primero.

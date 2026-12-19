@@ -178,7 +178,11 @@ function parseDiscount(title: string, triggerType: string, shortDescription?: st
   }
   const nxm = title.match(/(\d+)\s*x\s*(\d+)/i);
   if (nxm) {
-    return { discount: '0', discountType: `NXM_${nxm[1]}X${nxm[2]}` };
+    // discountType debe ser el valor literal del enum Prisma ('NXM'); el detalle
+    // N/M viaja en discount como "NxM" (ej. "4x4"), que scrape/route.ts ya sabe
+    // parsear con /^(\d+)\s*[xX]\s*(\d+)$/ para derivar nxmN/nxmM (mismo patrón
+    // que lib/scrapers/personalpay.ts).
+    return { discount: `${nxm[1]}x${nxm[2]}`, discountType: 'NXM' };
   }
 
   // El título a veces es solo el nombre del comercio/campaña ("CARNES EL REY",
