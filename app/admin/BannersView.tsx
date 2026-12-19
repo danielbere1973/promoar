@@ -103,6 +103,8 @@ export default function BannersView() {
   const [form, setForm] = useState<FormState>(emptyForm())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [uploadingDesktop, setUploadingDesktop] = useState(false)
+  const [uploadingMobile, setUploadingMobile] = useState(false)
 
   const load = async () => {
     setLoading(true)
@@ -134,6 +136,25 @@ export default function BannersView() {
   }
 
   const closeModal = () => setModalOpen(false)
+
+  const uploadImage = async (archivo: File, field: 'imageSrc' | 'imageSrcMobile') => {
+    const setUploading = field === 'imageSrc' ? setUploadingDesktop : setUploadingMobile
+    setUploading(true)
+    setError(null)
+    try {
+      const formData = new FormData()
+      formData.append('file', archivo)
+      const res = await fetch('/api/admin/banners/upload-image', { method: 'POST', body: formData })
+      const data = await res.json()
+      if (!res.ok) {
+        setError(data.error ?? 'No se pudo subir la imagen')
+        return
+      }
+      setForm((f) => ({ ...f, [field]: data.url }))
+    } finally {
+      setUploading(false)
+    }
+  }
 
   const save = async () => {
     if (!form.name.trim() || !form.href.trim() || !form.imageSrc.trim()) {
@@ -311,11 +332,49 @@ export default function BannersView() {
 
               <div>
                 <label className={LABEL_CLS}>Imagen (desktop)</label>
-                <input className={FIELD_CLS} value={form.imageSrc} onChange={(e) => setForm({ ...form, imageSrc: e.target.value })} placeholder="https://.../banner.jpg" />
+                <div className="flex items-center gap-2">
+                  <input className={FIELD_CLS} value={form.imageSrc} onChange={(e) => setForm({ ...form, imageSrc: e.target.value })} placeholder="https://.../banner.jpg" />
+                  <label className="shrink-0 cursor-pointer rounded-xl border border-gray-200 px-3 py-2 text-xs font-bold text-gray-600 hover:bg-gray-50">
+                    {uploadingDesktop ? '...' : '📤 Subir'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={uploadingDesktop}
+                      onChange={(e) => {
+                        const archivo = e.target.files?.[0]
+                        e.target.value = ''
+                        if (archivo) uploadImage(archivo, 'imageSrc')
+                      }}
+                    />
+                  </label>
+                </div>
+                {form.imageSrc && (
+                  <img src={form.imageSrc} alt="" className="mt-2 h-16 rounded-lg object-cover border border-gray-100" />
+                )}
               </div>
               <div>
                 <label className={LABEL_CLS}>Imagen (mobile, opcional)</label>
-                <input className={FIELD_CLS} value={form.imageSrcMobile} onChange={(e) => setForm({ ...form, imageSrcMobile: e.target.value })} />
+                <div className="flex items-center gap-2">
+                  <input className={FIELD_CLS} value={form.imageSrcMobile} onChange={(e) => setForm({ ...form, imageSrcMobile: e.target.value })} />
+                  <label className="shrink-0 cursor-pointer rounded-xl border border-gray-200 px-3 py-2 text-xs font-bold text-gray-600 hover:bg-gray-50">
+                    {uploadingMobile ? '...' : '📤 Subir'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={uploadingMobile}
+                      onChange={(e) => {
+                        const archivo = e.target.files?.[0]
+                        e.target.value = ''
+                        if (archivo) uploadImage(archivo, 'imageSrcMobile')
+                      }}
+                    />
+                  </label>
+                </div>
+                {form.imageSrcMobile && (
+                  <img src={form.imageSrcMobile} alt="" className="mt-2 h-16 rounded-lg object-cover border border-gray-100" />
+                )}
               </div>
               <div className="sm:col-span-2">
                 <label className={LABEL_CLS}>Texto alternativo</label>
