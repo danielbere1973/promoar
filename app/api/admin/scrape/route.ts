@@ -250,6 +250,7 @@ export async function POST(req: NextRequest) {
       'jumbo', 'disco', 'vea', 'amex', 'cabal', 'changomas',
       'banco galicia', 'icbc', 'naranjax', 'banco provincia',
       'banco santander', 'banco supervielle', 'banco ciudad', 'visa', 'banco patagonia',
+      'farmacity', 'simplicity',
       // BBVA es HTTP puro pero usa launchBrowser() internamente (túnel BrightData
       // por geo-IP) — sin Chromium disponible en Vercel, necesita el mismo guard.
       'bbva',

@@ -50,6 +50,15 @@ import { ChacoScraper } from './chaco'; // Nuevo Banco del Chaco (Promo TUYA, Ke
 import { SolScraper } from './banco-del-sol'; // Banco del Sol (Webflow/Finsweet, WAF Akamai)
 import { ProvinciaScraper } from './provincia'; // Banco Provincia — CuentaDNI Beneficios (Playwright), distinto de CuentaDNIScraper (wallet, cheerio)
 
+// ─── Farmacias (comercio fijo, N bancos por promo) ─────────────────────────────
+import { FarmacityScraper } from './farmacity';
+import { SimplicityScraper } from './simplicity';
+
+export const FARMACIA_SCRAPERS: Scraper[] = [
+  FarmacityScraper,
+  SimplicityScraper,
+];
+
 export const SUPERMERCADO_SCRAPERS: Scraper[] = [
   CotoScraper,
   DiarcoScraper,
@@ -105,6 +114,7 @@ export const BANCO_SCRAPERS: Scraper[] = [
 
 export const ALL_SCRAPERS: Scraper[] = [
   ...SUPERMERCADO_SCRAPERS,  // incluye DIAScraper
+  ...FARMACIA_SCRAPERS,
   ...WALLET_SCRAPERS,  // incluye PersonalPayScraper
   ...TARJETA_SCRAPERS,
   // Bancos — excluimos CabalScraper para no duplicarlo (ya está en TARJETA_SCRAPERS)
