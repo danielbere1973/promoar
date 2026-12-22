@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { prisma } from '@/lib/prisma'
+import { parseDateRange } from '@/lib/analytics/dateRange'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,20 +20,21 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const days = Math.min(90, Math.max(1, Number(req.nextUrl.searchParams.get('days') ?? 14)))
-  const now = new Date()
-  const since = new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
-  const prevSince = new Date(since.getTime() - days * 24 * 60 * 60 * 1000)
+  const range = parseDateRange(req.nextUrl.searchParams)
+  if ('error' in range) {
+    return NextResponse.json({ error: range.error }, { status: 400 })
+  }
+  const { since, until, prevSince, prevUntil, days } = range
 
   const EVENT_TYPES = ['PROMO_VIEW', 'COMMERCE_CLICK', 'ACTION_SAVE_OR_USE'] as const
 
   const [currentEvents, previousEvents] = await Promise.all([
     prisma.userEvent.findMany({
-      where: { eventType: { in: EVENT_TYPES as unknown as string[] }, createdAt: { gte: since } },
+      where: { eventType: { in: EVENT_TYPES as unknown as string[] }, createdAt: { gte: since, lt: until } },
       select: { eventType: true, payload: true, createdAt: true },
     }),
     prisma.userEvent.findMany({
-      where: { eventType: { in: EVENT_TYPES as unknown as string[] }, createdAt: { gte: prevSince, lt: since } },
+      where: { eventType: { in: EVENT_TYPES as unknown as string[] }, createdAt: { gte: prevSince, lt: prevUntil } },
       select: { eventType: true },
     }),
   ])

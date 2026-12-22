@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
     'amex', 'cabal', 'changomas', 'banco galicia', 'icbc',
     'naranjax', 'banco provincia', 'banco santander',
     'banco supervielle', 'banco ciudad', 'visa',
-    'jumbo', 'disco', 'vea', 'banco patagonia',
+    'jumbo', 'disco', 'vea', 'banco patagonia', 'farmacity', 'simplicity',
   ])
   // forceLocal=true se usa desde la solapa "Local" del admin para correr Playwright scrapers localmente
   if (!forceLocal && PLAYWRIGHT_IDS.has(scraperId.toLowerCase())) {

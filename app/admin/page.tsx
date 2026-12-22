@@ -225,7 +225,7 @@ function diasVigencia(p: any) {
 
 
 // ─── Scraper Config ───────────────────────────────────────────
-type ScraperGroup = 'supermercado' | 'billetera' | 'tarjeta' | 'banco'
+type ScraperGroup = 'supermercado' | 'farmacia' | 'billetera' | 'tarjeta' | 'banco'
 
 interface ScraperConfig {
   id: string        // debe coincidir con scraper.name.toLowerCase()
@@ -245,6 +245,9 @@ const SCRAPERS_CONFIG: ScraperConfig[] = [
   { id: 'changomas',       name: 'ChangoMas',       group: 'supermercado', categoria: 'Supermercados', description: 'Walmart Arg. — Playwright' },
   { id: 'carrefour',       name: 'Carrefour',       group: 'supermercado', categoria: 'Supermercados', description: 'INC S.A. — Playwright' },
   { id: 'dia',             name: 'DIA',             group: 'supermercado', categoria: 'Supermercados', description: 'Supermercados DIA — HTTP GET' },
+  // Farmacias
+  { id: 'farmacity',       name: 'Farmacity',       group: 'farmacia',     categoria: 'Farmacias', description: 'VTEX — Playwright, N bancos por promo' },
+  { id: 'simplicity',      name: 'Simplicity',      group: 'farmacia',     categoria: 'Farmacias', description: 'VTEX — Playwright, N bancos por promo' },
   // Billeteras
   { id: 'modo',            name: 'MODO',            group: 'billetera',    description: 'Billetera digital — API pública' },
   { id: 'mercadopago',     name: 'Mercado Pago',    group: 'billetera',    description: 'Promos online — CSI y % OFF' },
@@ -284,6 +287,7 @@ const SCRAPERS_CONFIG: ScraperConfig[] = [
 
 const GRUPO_LABEL: Record<ScraperGroup, string> = {
   supermercado: '🛒 Supermercados',
+  farmacia:     '💊 Farmacias',
   billetera:    '📱 Billeteras',
   tarjeta:      '💳 Tarjetas',
   banco:        '🏦 Bancos',
@@ -2442,6 +2446,7 @@ const PLAYWRIGHT_SCRAPER_IDS = new Set([
   'banco supervielle', 'banco ciudad', 'visa',
   'jumbo', 'disco', 'vea', 'banco patagonia',
   'sol', 'bbva', 'banco provincia',
+  'farmacity', 'simplicity',
 ])
 
 function ScraperSchedulerTab() {
@@ -4492,7 +4497,7 @@ function DateHint({ value }: { value: string }) {
 }
 
 // ─── ScraperModal ─────────────────────────────────────────────
-const GROUPS_ORDER: ScraperGroup[] = ['supermercado', 'billetera', 'tarjeta', 'banco']
+const GROUPS_ORDER: ScraperGroup[] = ['supermercado', 'farmacia', 'billetera', 'tarjeta', 'banco']
 
 type QueueItem = { id: string; categoria?: string }
 

@@ -68,6 +68,12 @@ const RUBRO_CATEGORY: Record<string, string> = {
   'Gomerías': 'Automotores',
   'Automotor': 'Automotores',
   'Inversiones': 'Otros',
+  'Ópticas': 'Salud y Belleza',
+  'Prepaga': 'Salud y Belleza',
+  'Seguros': 'Otros',
+  'Producto': 'Otros',
+  'Bicicleterías': 'Deportes',
+  'Juguetería': 'Jugueterías',
 };
 
 function buildValidDays(dias: string[]): number {
@@ -102,7 +108,7 @@ async function fetchAllCards(): Promise<SolCard[]> {
     const bodyText = await page.textContent('body');
     if (bodyText?.includes('Access Denied')) return [];
 
-    const hasWrapper = await page.evaluate(() => !!document.querySelector('.collection-list-wrapper'));
+    const hasWrapper = await page.evaluate(() => !!document.querySelector('.promociones_list-wrapper'));
     if (!hasWrapper) return [];
 
     for (let i = 0; i < 10; i++) {
@@ -113,15 +119,24 @@ async function fetchAllCards(): Promise<SolCard[]> {
     }
 
     return await page.evaluate(() => {
-      const items = Array.from(document.querySelectorAll('.collection-item-2.w-dyn-item'));
+      const items = Array.from(document.querySelectorAll('.promociones_item.w-dyn-item'));
       return items.map(item => {
         const title = item.querySelector('[fs-list-field="title"]')?.textContent?.trim() ?? '';
-        const descuento = item.querySelector('[fs-list-field="descuento"]')?.textContent?.trim() ?? '';
-        const rubros = Array.from(item.querySelectorAll('a[fs-list-field="make"]')).map(a => a.textContent?.trim() ?? '');
-        const pagos = Array.from(item.querySelectorAll('a[fs-list-field="pago"]')).map(a => a.textContent?.trim() ?? '');
-        const dias = Array.from(item.querySelectorAll('a[fs-list-field="dia"]')).map(a => a.textContent?.trim() ?? '');
-        const provincias = Array.from(item.querySelectorAll('a[fs-list-field="provincia"]')).map(a => a.textContent?.trim() ?? '');
-        const href = item.querySelector('a.card_link')?.getAttribute('href') ?? '';
+        // El texto completo (desktop) vive en .card_descuento SIN la variante .is-mobile,
+        // que es un duplicado del mismo dato solo visible en mobile (hide-desktop) — tomar
+        // el primero (desktop) para no leer el mismo descuento dos veces por error de selector.
+        const descuento = item.querySelector('.card_descuento:not(.is-mobile)')?.textContent?.trim()
+          ?? item.querySelector('[fs-list-field="descuento"]')?.textContent?.trim() ?? '';
+        const rubros = Array.from(item.querySelectorAll('[fs-list-field="make"]')).map(a => a.textContent?.trim() ?? '');
+        const pagos = Array.from(item.querySelectorAll('[fs-list-field="pago"]')).map(a => a.textContent?.trim() ?? '');
+        // El resumen real de días vive en .card_hidden-data > .w-dyn-list (ej. "Todos los
+        // días" o días puntuales). El bloque hermano fs-list-element="list" repite SIEMPRE
+        // los 7 días como referencia estática del CMS, no el valor real de la promo —
+        // excluirlo explícitamente para no leer "todos los días" en promos que no lo son.
+        const dias = Array.from(item.querySelectorAll('.card_hidden-data > .w-dyn-list [fs-list-field="dia"]'))
+          .map(a => a.textContent?.trim() ?? '');
+        const provincias = Array.from(item.querySelectorAll('[fs-list-field="provincia"]')).map(a => a.textContent?.trim() ?? '');
+        const href = item.querySelector('a.promo-card_link')?.getAttribute('href') ?? '';
         return { href, title, descuento, rubros, pagos, dias, provincias };
       });
     });

@@ -18,25 +18,52 @@ type OverviewData = {
 }
 
 const PERIODS = [
+  { value: 1, label: '1 día' },
   { value: 7, label: '7 días' },
   { value: 14, label: '14 días' },
   { value: 30, label: '30 días' },
   { value: 90, label: '90 días' },
 ]
 
+type PeriodSelection =
+  | { mode: 'days'; days: number }
+  | { mode: 'yesterday' }
+  | { mode: 'range'; from: string; to: string }
+
+function todayStr() {
+  return new Date().toISOString().slice(0, 10)
+}
+
 export default function ExecutiveAnalyticsView() {
-  const [days, setDays] = useState(14)
+  const [period, setPeriod] = useState<PeriodSelection>({ mode: 'days', days: 14 })
+  const [rangeFrom, setRangeFrom] = useState(todayStr())
+  const [rangeTo, setRangeTo] = useState(todayStr())
+  const [showRangePicker, setShowRangePicker] = useState(false)
   const [data, setData] = useState<OverviewData | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    const params = new URLSearchParams()
+    if (period.mode === 'days') params.set('days', String(period.days))
+    else if (period.mode === 'yesterday') params.set('mode', 'yesterday')
+    else {
+      params.set('mode', 'range')
+      params.set('from', period.from)
+      params.set('to', period.to)
+    }
     setLoading(true)
-    fetch(`/api/admin/analytics/overview?days=${days}`)
+    fetch(`/api/admin/analytics/overview?${params.toString()}`)
       .then(r => r.json())
       .then(setData)
       .catch(() => setData(null))
       .finally(() => setLoading(false))
-  }, [days])
+  }, [period])
+
+  function applyRange() {
+    if (!rangeFrom || !rangeTo || rangeFrom > rangeTo) return
+    setPeriod({ mode: 'range', from: rangeFrom, to: rangeTo })
+    setShowRangePicker(false)
+  }
 
   return (
     <div className="bg-white rounded-[2.5rem] shadow-sm border border-slate-100 p-8 space-y-8">
@@ -51,18 +78,62 @@ export default function ExecutiveAnalyticsView() {
             contadores viejos de "Clicks externos" y comercios, que medían casi nada.
           </p>
         </div>
-        <div className="flex gap-2">
-          {PERIODS.map(p => (
+        <div className="flex flex-col items-end gap-2">
+          <div className="flex gap-2 flex-wrap justify-end">
             <button
-              key={p.value}
-              onClick={() => setDays(p.value)}
+              onClick={() => { setPeriod({ mode: 'yesterday' }); setShowRangePicker(false) }}
               className={`px-4 py-2 rounded-xl text-xs font-black transition-colors ${
-                days === p.value ? 'bg-indigo-600 text-white' : 'bg-slate-50 text-slate-500 hover:bg-slate-100'
+                period.mode === 'yesterday' ? 'bg-indigo-600 text-white' : 'bg-slate-50 text-slate-500 hover:bg-slate-100'
               }`}
             >
-              {p.label}
+              Ayer
             </button>
-          ))}
+            {PERIODS.map(p => (
+              <button
+                key={p.value}
+                onClick={() => { setPeriod({ mode: 'days', days: p.value }); setShowRangePicker(false) }}
+                className={`px-4 py-2 rounded-xl text-xs font-black transition-colors ${
+                  period.mode === 'days' && period.days === p.value ? 'bg-indigo-600 text-white' : 'bg-slate-50 text-slate-500 hover:bg-slate-100'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+            <button
+              onClick={() => setShowRangePicker(v => !v)}
+              className={`px-4 py-2 rounded-xl text-xs font-black transition-colors ${
+                period.mode === 'range' || showRangePicker ? 'bg-indigo-600 text-white' : 'bg-slate-50 text-slate-500 hover:bg-slate-100'
+              }`}
+            >
+              Rango
+            </button>
+          </div>
+          {showRangePicker && (
+            <div className="flex items-center gap-2 bg-slate-50 rounded-xl px-3 py-2">
+              <input
+                type="date"
+                value={rangeFrom}
+                max={rangeTo}
+                onChange={e => setRangeFrom(e.target.value)}
+                className="text-xs font-bold bg-white border border-slate-200 rounded-lg px-2 py-1"
+              />
+              <span className="text-xs text-slate-400">a</span>
+              <input
+                type="date"
+                value={rangeTo}
+                min={rangeFrom}
+                max={todayStr()}
+                onChange={e => setRangeTo(e.target.value)}
+                className="text-xs font-bold bg-white border border-slate-200 rounded-lg px-2 py-1"
+              />
+              <button
+                onClick={applyRange}
+                className="text-xs font-black bg-indigo-600 text-white rounded-lg px-3 py-1 hover:bg-indigo-700"
+              >
+                Aplicar
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
