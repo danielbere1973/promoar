@@ -27,16 +27,16 @@ export default async function CategoryPillarLinks() {
   if (ordered.length === 0) return null
 
   return (
-    <nav aria-label="Promos por rubro" className="bg-[#F7F8FA] dark:bg-[#0A1428] px-4 md:px-6 py-3">
-      <p className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide mb-2 max-w-3xl mx-auto">
+    <nav aria-label="Promos por rubro" className="max-w-5xl mx-auto px-6 pt-8">
+      <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-3">
         Promos por rubro
       </p>
-      <div className="flex gap-2 overflow-x-auto pb-1 max-w-3xl mx-auto snap-x snap-mandatory">
+      <div className="flex flex-wrap gap-x-5 gap-y-2">
         {ordered.map(c => (
           <a
             key={c.slug}
             href={`/promos/categoria/${c.slug}`}
-            className="shrink-0 snap-start flex items-center gap-1.5 bg-white dark:bg-[#0F2040] border border-[#E4E8EF] dark:border-slate-800 rounded-full px-3.5 py-2 text-[12px] font-bold text-[#0D1B2E] dark:text-white hover:border-[#1D3D6E] dark:hover:border-[#3A6BC4] transition-colors"
+            className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition-colors"
           >
             <span aria-hidden="true">{c.icon}</span>
             {c.name}

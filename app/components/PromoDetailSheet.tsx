@@ -169,13 +169,13 @@ export default function PromoDetailSheet({ promo, nearbyBranch, onClose }: {
 
       {/* Modal */}
       <div
-        className="relative bg-white dark:bg-[#0F2040] w-full max-w-md rounded-3xl overflow-hidden shadow-2xl flex flex-col"
+        className="relative bg-white dark:bg-[#15243D] w-full max-w-md rounded-3xl overflow-hidden shadow-2xl flex flex-col"
         style={{ maxHeight: 'min(92vh, 720px)', animation: 'modalIn 0.2s ease-out' }}
       >
         {/* ─── Hero: gradient navy + logo + descuento ─── */}
         <div
           className="relative flex flex-col items-center px-6 pt-5 pb-8 shrink-0"
-          style={{ background: 'linear-gradient(145deg, #1D3D6E 0%, #2A5298 100%)' }}
+          style={{ background: 'linear-gradient(145deg, #1E3A5F 0%, #2a4f82 100%)' }}
         >
           {/* Close */}
           <button
@@ -190,7 +190,7 @@ export default function PromoDetailSheet({ promo, nearbyBranch, onClose }: {
           {(promo.salesChannel === 'ONLINE' || promo.salesChannel === 'PHYSICAL') && (
             <div className={`absolute top-4 left-4 text-[10px] font-black uppercase tracking-wide px-2.5 py-1 rounded-xl ${
               promo.salesChannel === 'ONLINE'
-                ? 'bg-[#E8471C] text-white'
+                ? 'bg-[#D94F2B] text-white'
                 : 'bg-amber-400 text-amber-900'
             }`}>
               {promo.salesChannel === 'ONLINE' ? 'Exclusivo Online' : 'Exclusivo Físico'}
@@ -226,7 +226,7 @@ export default function PromoDetailSheet({ promo, nearbyBranch, onClose }: {
                 {hero.num}
               </span>
               {hero.unit && (
-                <span className="text-[28px] font-black leading-none" style={{ color: '#E8471C' }}>
+                <span className="text-[28px] font-black leading-none" style={{ color: '#D94F2B' }}>
                   {hero.unit}
                 </span>
               )}
@@ -282,7 +282,7 @@ export default function PromoDetailSheet({ promo, nearbyBranch, onClose }: {
                 {specificDates.map(d => {
                   const [y, m, day] = d.split('-')
                   return (
-                    <span key={d} className="bg-[#1D3D6E] text-white text-xs font-bold px-3 py-1.5 rounded-xl">
+                    <span key={d} className="bg-[#1E3A5F] text-white text-xs font-bold px-3 py-1.5 rounded-xl">
                       {day}/{m}/{y.slice(2)}
                     </span>
                   )
@@ -297,7 +297,7 @@ export default function PromoDetailSheet({ promo, nearbyBranch, onClose }: {
                       <div key={label}
                         className={`w-9 h-9 rounded-full flex items-center justify-center text-[11px] font-black ${
                           active
-                            ? 'bg-[#1D3D6E] dark:bg-[#3A6BC4] text-white'
+                            ? 'bg-[#1E3A5F] dark:bg-[#3A6BC4] text-white'
                             : 'bg-gray-100 dark:bg-[#1E3055] text-gray-300 dark:text-gray-600'
                         }`}
                       >
@@ -348,7 +348,7 @@ export default function PromoDetailSheet({ promo, nearbyBranch, onClose }: {
                       className="w-8 h-8 rounded-xl object-contain border border-gray-100 dark:border-[#1E3055] bg-white dark:bg-[#0A1628] p-0.5 shrink-0" />
                   ) : (
                     <div className="w-8 h-8 rounded-xl flex items-center justify-center text-[11px] font-black text-white shrink-0"
-                      style={{ background: '#1D3D6E' }}>
+                      style={{ background: '#1E3A5F' }}>
                       {e.name[0]}
                     </div>
                   )}
@@ -374,7 +374,7 @@ export default function PromoDetailSheet({ promo, nearbyBranch, onClose }: {
                           <img src={CARD_LOGOS[n.slug]} alt={n.name} className="w-4 h-4 object-contain" />
                         )}
                         <div>
-                          <p className="text-xs font-bold text-[#1D3D6E] dark:text-white">{n.name}</p>
+                          <p className="text-xs font-bold text-[#1E3A5F] dark:text-white">{n.name}</p>
                           {typeLabel && <p className="text-[9px] text-gray-400">{typeLabel}</p>}
                         </div>
                       </div>
@@ -434,7 +434,7 @@ export default function PromoDetailSheet({ promo, nearbyBranch, onClose }: {
           <Section title="Términos y condiciones">
             {promo.sourceText ? (
               <details>
-                <summary className="text-xs font-semibold text-[#1D3D6E] dark:text-[#8AADD4] cursor-pointer select-none list-none flex items-center gap-1">
+                <summary className="text-xs font-semibold text-[#1E3A5F] dark:text-[#8AADD4] cursor-pointer select-none list-none flex items-center gap-1">
                   Ver texto completo <span className="text-gray-400">▾</span>
                 </summary>
                 <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-relaxed mt-2 whitespace-pre-line">
@@ -446,7 +446,7 @@ export default function PromoDetailSheet({ promo, nearbyBranch, onClose }: {
             )}
             {promo.sourceUrl && (
               <a href={`/api/r?url=${encodeURIComponent(promo.sourceUrl)}&promo=${promo.id}&src=promo_detail_sheet`} target="_blank" rel="noopener noreferrer"
-                className="flex items-center gap-1.5 text-xs font-semibold text-[#E8471C] hover:underline mt-2">
+                className="flex items-center gap-1.5 text-xs font-semibold text-[#D94F2B] hover:underline mt-2">
                 <ExternalLink size={12} /> Ver fuente oficial
               </a>
             )}
@@ -455,7 +455,7 @@ export default function PromoDetailSheet({ promo, nearbyBranch, onClose }: {
           {/* Link página completa */}
           {promo.slug && (
             <a href={`/promos/${promo.slug}`} target="_blank" rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2 text-xs font-semibold text-[#1D3D6E] dark:text-[#8AADD4] bg-[#EEF2F8] dark:bg-[#1E3055] hover:bg-[#1D3D6E] hover:text-white dark:hover:bg-[#3A6BC4] px-4 py-3 rounded-2xl transition-colors">
+              className="flex items-center justify-center gap-2 text-xs font-semibold text-[#1E3A5F] dark:text-[#8AADD4] bg-[#EEF2F8] dark:bg-[#1E3055] hover:bg-[#1E3A5F] hover:text-white dark:hover:bg-[#3A6BC4] px-4 py-3 rounded-2xl transition-colors">
               <ExternalLink size={13} /> Ver página completa · compartir
             </a>
           )}

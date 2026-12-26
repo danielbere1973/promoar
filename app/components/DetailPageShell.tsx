@@ -1,4 +1,5 @@
 import BottomNav from './BottomNav'
+import SiteFooter from './SiteFooter'
 import DetailSidebar, { SidebarCategory, SidebarEntity, SidebarCommerce } from '@/app/promos/[slug]/DetailSidebar'
 
 // Shell común para páginas de detalle (banco, comercio, promo) — reusa el
@@ -20,6 +21,7 @@ export default function DetailPageShell({ children, categories, otherEntities, c
 
       <div className="flex-1 min-w-0 lg:overflow-y-auto">
         {children}
+        <SiteFooter />
       </div>
 
       <div className="lg:hidden">

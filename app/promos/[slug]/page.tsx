@@ -9,6 +9,7 @@ import BackLink from './BackLink'
 import ViewTracker from '@/app/components/ViewTracker'
 import PromoUnavailable from '@/app/components/PromoUnavailable'
 import DetailSidebar from './DetailSidebar'
+import SiteFooter from '@/app/components/SiteFooter'
 import DetailCTA from './DetailCTA'
 import PromoViewTracker from './PromoViewTracker'
 import { schemaOffer } from '@/lib/schema'
@@ -886,6 +887,8 @@ export default async function PromoDetailPage({ params }: { params: { slug: stri
         </div>
 
       </div>
+
+      <SiteFooter />
 
       <div className="lg:hidden">
         <BottomNav />

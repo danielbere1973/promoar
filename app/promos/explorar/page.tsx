@@ -62,16 +62,13 @@ export default async function PromosPage({
   const initialPromos = rawPromos ? JSON.parse(JSON.stringify(rawPromos)) : null
 
   return (
-    <>
-      {/* Server-rendered, no interfiere con el layout client sidebar/mobile de PromosClient */}
-      <CategoryPillarLinks />
-      <PromosClient
-        initialPromos={initialPromos}
-        initialCats={initialCats}
-        initialTotalCount={totalCount}
-        initialProvince={initialProvince}
-        catalogVersion={catalogVersion}
-      />
-    </>
+    <PromosClient
+      initialPromos={initialPromos}
+      initialCats={initialCats}
+      initialTotalCount={totalCount}
+      initialProvince={initialProvince}
+      catalogVersion={catalogVersion}
+      footerExtra={<CategoryPillarLinks />}
+    />
   )
 }
