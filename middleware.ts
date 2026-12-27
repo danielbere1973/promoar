@@ -105,12 +105,22 @@ function likelyPrisma(pathname: string): boolean {
 // Límite bajado a 15/min (de 40) tras confirmar cadencia de ~1 request/seg sostenida sin
 // pausas — muy por encima de lo que genera un usuario navegando la grilla/detalle a mano.
 const RATE_LIMITED_PREFIXES = ['/promos/', '/comercios/', '/api/promos', '/api/search']
+// Fichas de detalle individuales (/promos/[slug], /comercios/[slug]): ningún
+// usuario real navega 10+ fichas de detalle distintas por minuto a mano.
+// Bajado de 60 a 10 el 27/12/2026 tras detectar un scraper con UA de Chrome
+// real (headless) rotando IPs con geo-IP de Vercel no distinguible de AR,
+// manteniendo Neon despierto toda la noche con "cache-miss" sostenido en
+// fichas distintas y rebote 100%/tiempo nulo en GA.
+const RATE_LIMITED_DETAIL_PREFIXES = ['/promos/', '/comercios/']
 const RATE_LIMIT_WINDOW_MS = 60_000
 // Límites diferenciados por tipo de cliente:
-// - Navegadores reales: 60 req/min (permite búsquedas debounced, filtros rápidos y
-//   múltiples usuarios detrás de una misma IP móvil CGNAT en 4G/5G).
+// - Navegadores reales en listado/búsqueda (/api/promos, /api/search): 60 req/min
+//   (permite búsquedas debounced, filtros rápidos y múltiples usuarios detrás de
+//   una misma IP móvil CGNAT en 4G/5G).
+// - Navegadores reales en fichas de detalle (/promos/[slug], /comercios/[slug]): 10 req/min.
 // - Bots/scripts no identificados: 6 req/min.
 const RATE_LIMIT_BROWSER_MAX = 60
+const RATE_LIMIT_BROWSER_DETAIL_MAX = 10
 const RATE_LIMIT_BOT_MAX = 6
 const hitLog = new Map<string, number[]>()
 
@@ -181,9 +191,13 @@ function isGooglebotRateLimited(pathname: string): boolean {
 // es en sí mismo una señal fuerte de scraping — se le aplica un límite mucho más estricto.
 const BROWSER_UA = /mozilla|chrome|safari|firefox|edg\//i
 
-function isRateLimited(ip: string, isLikelyBot: boolean): boolean {
+function isRateLimited(ip: string, isLikelyBot: boolean, isDetailRoute: boolean): boolean {
   const now = Date.now()
-  const max = isLikelyBot ? RATE_LIMIT_BOT_MAX : RATE_LIMIT_BROWSER_MAX
+  const max = isLikelyBot
+    ? RATE_LIMIT_BOT_MAX
+    : isDetailRoute
+      ? RATE_LIMIT_BROWSER_DETAIL_MAX
+      : RATE_LIMIT_BROWSER_MAX
   const hits = (hitLog.get(ip) ?? []).filter(t => now - t < RATE_LIMIT_WINDOW_MS)
   hits.push(now)
   hitLog.set(ip, hits)
@@ -270,6 +284,7 @@ export async function middleware(req: NextRequest) {
     const userAgent = req.headers.get('user-agent') || ''
     const isLikelyBot = !BROWSER_UA.test(userAgent)
     const isAllowedBotUA = ALLOWED_BOT_UA.test(userAgent)
+    const isDetailRoute = RATE_LIMITED_DETAIL_PREFIXES.some(p => pathname.startsWith(p))
     if (process.env.DEBUG_TRAFFIC) {
       const ipMaskedRL = ip === 'unknown' ? 'unknown' : ip.split('.').slice(0, 3).join('.') + '.x'
       console.log(`[rate-limit-debug] ip=${ipMaskedRL} bot=${isLikelyBot} path=${pathname} ua="${userAgent.slice(0, 60)}"`)
@@ -280,12 +295,15 @@ export async function middleware(req: NextRequest) {
       }
     } else if (ip !== 'unknown') {
       // El baneo de 5 minutos aplica únicamente a bots/scrapers confirmados.
-      // Los navegadores reales nunca se banean para no afectar a usuarios legítimos ni IPs compartidas (CGNAT).
+      // Los navegadores reales nunca se banean por tiempo prolongado para no afectar
+      // a usuarios legítimos ni IPs compartidas (CGNAT) — excepto en fichas de detalle,
+      // donde superar 10/min ya es en sí mismo un patrón imposible para un humano
+      // navegando a mano (ver nota 27/12/2026 en RATE_LIMITED_DETAIL_PREFIXES).
       if (isLikelyBot && isBanned(ip)) {
         return new NextResponse('Too Many Requests', { status: 429 })
       }
-      if (isRateLimited(ip, isLikelyBot)) {
-        if (isLikelyBot) {
+      if (isRateLimited(ip, isLikelyBot, isDetailRoute)) {
+        if (isLikelyBot || isDetailRoute) {
           banIp(ip)
         }
         return new NextResponse('Too Many Requests', { status: 429 })
