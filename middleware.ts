@@ -224,15 +224,20 @@ export async function middleware(req: NextRequest) {
   // (confirmado 7/12/2026: Resend reintentando email.delivered contra
   // /api/webhooks/resend y recibiendo 403 "No disponible fuera de Argentina" acá,
   // nunca llegaba a verificar la firma).
+  // NOTA 27/12/2026: se sacó la excepción "hasSession" — se detectó tráfico real
+  // (Frankfurt, Chicago, Hong Kong, UK) registrando cuentas nuevas a diario para
+  // obtener una cookie de sesión y así saltarse el geo-block (confirmado por
+  // logs de Vercel con 200 + GA mostrando first_visit/page_view sin scroll ni
+  // user_engagement — patrón de scraper, no de usuario real viajando). Ahora el
+  // geo-block aplica siempre que el país no sea AR, tenga sesión o no.
   if (!pathname.startsWith('/api/auth') && !pathname.startsWith('/api/webhooks')) {
     const isInternalAuth = req.headers.get('Authorization') === `Bearer ${process.env.VTEX_SESSION_SECRET}`
-    const hasSession = req.cookies.has('next-auth.session-token') || req.cookies.has('__Secure-next-auth.session-token')
     const country = req.geo?.country ?? req.headers.get('x-vercel-ip-country')
     const userAgent = req.headers.get('user-agent') || ''
     const isAllowedBot = ALLOWED_BOT_UA.test(userAgent)
-    
-    // Si tiene sesión activa o es auth interna (scripts), salteamos el bloqueo
-    if (country && country !== 'AR' && !isAllowedBot && !isInternalAuth && !hasSession) {
+
+    // Si es auth interna (scripts), salteamos el bloqueo. Tener sesión ya NO exime.
+    if (country && country !== 'AR' && !isAllowedBot && !isInternalAuth) {
       if (pathname.startsWith('/api/')) {
         return NextResponse.json({ error: 'No disponible fuera de Argentina' }, { status: 403 })
       }
