@@ -76,6 +76,7 @@ const PUBLIC_PATHS = [
   '/api/internal/trap',
   '/api/bot-signal',
   '/api/bot-signal/nonce',
+  '/api/internal/bot-stats',
 ]
 
 // Rutas solo para ADMIN
@@ -145,6 +146,30 @@ function logDetailRequestIpUa(req: NextRequest, pathname: string, ip: string) {
   const userAgent = req.headers.get('user-agent') || ''
   const ipMasked = ip === 'unknown' ? 'unknown' : ip.split('.').slice(0, 3).join('.') + '.x'
   console.log(`[detail-request] path=${pathname} slug=${slug} ip=${ipMasked} ua=${JSON.stringify(userAgent)}`)
+}
+// ──────────────────────────────────────────────────────────────────────────────
+
+// ── Contador agregado en memoria para fichas de detalle (28/12/2026) ────────
+// Pablo necesita saber cuántos hits totales/bloqueados llegan a /promos/[slug]
+// y /comercios/[slug] durante la ventana de 24h del log de arriba, pero Vercel
+// Hobby solo retiene 1h de logs — no se puede contar leyendo el dashboard.
+// Alternativa sin costo: un contador en memoria (mismo patrón que
+// googlebotHits/hitLog), expuesto vía GET /api/internal/bot-stats. Cero writes
+// a Neon, cero invocaciones extra — solo suma sobre el request que ya corre.
+// Trade-off aceptado: si Vercel recicla la instancia de Edge Runtime, este
+// contador se resetea a 0 (no sobrevive un restart) — para una medición
+// aproximada de 24h es un costo razonable a cambio de no tocar la DB.
+const detailTrafficStats = {
+  total: 0,
+  blocked429: 0,
+  passed: 0,
+  since: Date.now(),
+}
+
+function recordDetailTraffic(outcome: 'blocked' | 'passed') {
+  detailTrafficStats.total += 1
+  if (outcome === 'blocked') detailTrafficStats.blocked429 += 1
+  else detailTrafficStats.passed += 1
 }
 // ──────────────────────────────────────────────────────────────────────────────
 // Límites diferenciados por tipo de cliente:
@@ -349,6 +374,24 @@ export async function middleware(req: NextRequest) {
     return NextResponse.json({ nonce: createBotSignalNonce() })
   }
 
+  // -0.55. Lectura del contador en memoria de tráfico a fichas de detalle
+  // (ver detailTrafficStats arriba). Tiene que resolverse ACÁ, en el propio
+  // middleware — un Route Handler normal corre en una instancia de Node
+  // aparte y nunca vería este estado, que vive en el Edge Runtime de este
+  // archivo. Mismo motivo por el que /api/internal/trap y /api/bot-signal
+  // también se resuelven inline acá en vez de como route.ts.
+  if (pathname === '/api/internal/bot-stats' && req.method === 'GET') {
+    const auth = req.headers.get('Authorization')
+    if (auth !== `Bearer ${process.env.VTEX_SESSION_SECRET}`) {
+      return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+    }
+    return NextResponse.json({
+      ...detailTrafficStats,
+      sinceIso: new Date(detailTrafficStats.since).toISOString(),
+      nowIso: new Date().toISOString(),
+    })
+  }
+
   // -0.5. Aviso de huella de bot desde el cliente (viewport imposible para el
   // UA declarado, o navigator.webdriver===true) — requiere nonce firmado
   // válido (ver lib/botNonce.ts) para evitar que cualquiera reporte una IP
@@ -447,14 +490,17 @@ export async function middleware(req: NextRequest) {
       // donde superar 10/min ya es en sí mismo un patrón imposible para un humano
       // navegando a mano (ver nota 27/12/2026 en RATE_LIMITED_DETAIL_PREFIXES).
       if (isLikelyBot && isBanned(ip)) {
+        if (isDetailRoute) recordDetailTraffic('blocked')
         return new NextResponse('Too Many Requests', { status: 429 })
       }
       if (isRateLimited(ip, isLikelyBot, isDetailRoute)) {
         if (isLikelyBot || isDetailRoute) {
           banIp(ip)
         }
+        if (isDetailRoute) recordDetailTraffic('blocked')
         return new NextResponse('Too Many Requests', { status: 429 })
       }
+      if (isDetailRoute) recordDetailTraffic('passed')
     }
   }
 
