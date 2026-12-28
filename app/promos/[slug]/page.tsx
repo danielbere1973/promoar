@@ -16,6 +16,7 @@ import { schemaOffer } from '@/lib/schema'
 import { PROMO_DETAIL_TAG } from '@/lib/cache/detailCache'
 import { getCachedPromoBySlug, getCachedPromoAuxBundle } from '@/lib/cache/detailFetchers'
 import { getPromoScope } from '@/lib/utils/promoScope'
+import HoneypotLink from '@/app/components/HoneypotLink'
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://promoar.com.ar'
 
@@ -430,6 +431,7 @@ export default async function PromoDetailPage({ params }: { params: { slug: stri
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <ViewTracker categorySlug={promo.category.slug} commerceSlug={promo.commerce.slug} />
+      <HoneypotLink />
       <DetailSidebar />
 
       <div className="flex-1 min-w-0 lg:overflow-y-auto">

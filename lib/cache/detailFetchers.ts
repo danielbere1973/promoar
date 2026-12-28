@@ -34,6 +34,20 @@ function dedupeInFlight<T>(key: string, run: () => Promise<T>): Promise<T> {
   return promise
 }
 
+// LOG TEMPORAL 24H (27/12/2026, sacar después de esa ventana) — Pablo pidió
+// saber cuántas visitas del bot detectado llegan a pegarle a Neon (cache-miss
+// real de unstable_cache) vs cuántas se sirven desde caché, para dimensionar
+// el impacto. OJO: no se puede leer headers()/IP acá ni en el page.tsx de
+// /promos/[slug] o /comercios/[slug] sin forzar esas rutas a dynamic
+// rendering (headers() hace bailout del renderizado estático) — eso
+// rompería el SSG/ISR existente (generateStaticParams + revalidate=false),
+// que es justo lo que "no tocar el caché" pide preservar. Por eso el
+// hit/miss se loguea acá (sin IP/UA, fiel a qué pasó con Neon) y el
+// middleware loguea por separado, de forma incondicional en cada request
+// real, IP+UA+slug con su propio prefijo — se correlacionan por slug y
+// timestamp cercano entre ambos logs de Vercel, no por un join en código.
+const DETAIL_CACHE_LOG_ENABLED = process.env.NODE_ENV === 'production'
+
 // Extraído de app/promos/[slug]/page.tsx y app/comercios/[slug]/page.tsx (antes
 // acopladas al page.tsx de cada ruta) para que app/api/internal/warm-detail/route.ts
 // pueda llamar exactamente a la misma función — mismo keyParts, mismos tags, mismo
@@ -76,8 +90,36 @@ export function makeGetPromoBySlug(slug: string) {
 }
 
 // Dedup manual en vez de cache() de React — ver comentario arriba de inFlight.
+// El flag `wasMiss` se setea dentro del body cacheado (arriba) solo cuando
+// unstable_cache de verdad ejecuta la query contra Neon — si el valor ya
+// estaba en caché, ese body nunca corre y el flag queda en false: "hit" desde
+// la perspectiva de carga a Neon, que es la métrica que importa acá (ver
+// comentario de DETAIL_CACHE_LOG_ENABLED más arriba).
 export function getCachedPromoBySlug(slug: string) {
-  return dedupeInFlight(`promo-detail:${slug}`, () => makeGetPromoBySlug(slug)(slug))
+  return dedupeInFlight(`promo-detail:${slug}`, async () => {
+    let wasMiss = false
+    const wrapped = unstable_cache(
+      async (slug: string) => {
+        wasMiss = true
+        return prisma.promo.findUnique({
+          where: { slug },
+          include: {
+            commerce: true,
+            category: true,
+            requirements: {
+              include: { bank: true, wallet: true, cardNetwork: true },
+              orderBy: { discountValue: 'desc' },
+            },
+          },
+        })
+      },
+      ['promo-detail-by-slug'],
+      { tags: [PROMO_DETAIL_TAG, promoDetailIdTag(slug)], revalidate: 2592000 },
+    )
+    const result = await wrapped(slug)
+    if (DETAIL_CACHE_LOG_ENABLED) console.log(`[cache-${wasMiss ? 'miss' : 'hit'}] promo-detail ${slug}`)
+    return result
+  })
 }
 
 // Experimento A3: branches + other-promos + related-commerces (antes 3
@@ -234,6 +276,72 @@ export function makeGetCommerceBySlug(slug: string) {
 }
 
 // Dedup manual en vez de cache() de React — ver comentario arriba de inFlight.
+// Mismo mecanismo de log hit/miss temporal que getCachedPromoBySlug (ver
+// comentario de DETAIL_CACHE_LOG_ENABLED más arriba).
 export function getCachedCommerceBySlug(slug: string) {
-  return dedupeInFlight(`comercio-detail:${slug}`, () => makeGetCommerceBySlug(slug)(slug))
+  return dedupeInFlight(`comercio-detail:${slug}`, async () => {
+    let wasMiss = false
+    const wrapped = unstable_cache(
+      async (slug: string) => {
+        wasMiss = true
+        const commerce = await prisma.commerce.findUnique({
+          where: { slug },
+          include: {
+            defaultCategory: true,
+            _count: { select: { branches: true } },
+          },
+        }).catch(() => null)
+        if (!commerce) return null
+
+        const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0)
+        const activeWhere = {
+          commerceId: commerce.id,
+          status: 'ACTIVE' as const,
+          OR: [{ validUntil: null }, { validUntil: { gte: startOfToday } }],
+        }
+
+        const [promos, banks, wallets] = await Promise.all([
+          prisma.promo.findMany({
+            where: activeWhere,
+            include: {
+              category: { select: { name: true, icon: true, color: true, slug: true } },
+              requirements: {
+                include: {
+                  bank: { select: { name: true, slug: true, logoUrl: true } },
+                  wallet: { select: { name: true, slug: true, logoUrl: true } },
+                  cardNetwork: { select: { name: true, slug: true } },
+                  cardSegmentRef: { select: { name: true } },
+                },
+                orderBy: { discountValue: 'desc' },
+              },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 60,
+          }),
+          prisma.bank.findMany({
+            where: { active: true, promoRequirements: { some: { promo: activeWhere, bankId: { not: null } } } },
+            select: { id: true, name: true, slug: true, logoUrl: true },
+            orderBy: { name: 'asc' },
+          }),
+          prisma.wallet.findMany({
+            where: { active: true, promoRequirements: { some: { promo: activeWhere, walletId: { not: null } } } },
+            select: { id: true, name: true, slug: true, logoUrl: true },
+            orderBy: { name: 'asc' },
+          }),
+        ])
+
+        const entities = [
+          ...banks.map(b => ({ ...b, type: 'bank' as const })),
+          ...wallets.map(w => ({ ...w, type: 'wallet' as const })),
+        ]
+
+        return { commerce, promos, entities }
+      },
+      ['commerce-detail-bundle'],
+      { tags: [COMMERCE_DETAIL_TAG, commerceDetailIdTag(slug), commerceAuxTag(slug)], revalidate: 2592000 },
+    )
+    const result = await wrapped(slug)
+    if (DETAIL_CACHE_LOG_ENABLED) console.log(`[cache-${wasMiss ? 'miss' : 'hit'}] comercio-detail ${slug}`)
+    return result
+  })
 }

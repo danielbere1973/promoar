@@ -8,6 +8,7 @@ import { getCachedCommerceBySlug } from '@/lib/cache/detailFetchers'
 import DetailPageShell from '@/app/components/DetailPageShell'
 import EntityPromoGrid from '@/app/components/EntityPromoGrid'
 import ViewTracker from '@/app/components/ViewTracker'
+import HoneypotLink from '@/app/components/HoneypotLink'
 import CommercePromosSection from './CommercePromosSection'
 import CommerceViewTracker from './CommerceViewTracker'
 
@@ -198,6 +199,7 @@ export default async function CommercePage({ params }: { params: { slug: string 
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <ViewTracker categorySlug={commerce.defaultCategory?.slug} commerceSlug={commerce.slug} />
+      <HoneypotLink />
 
       <CommerceViewTracker commerceName={commerce.name} />
 
