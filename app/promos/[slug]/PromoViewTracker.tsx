@@ -1,6 +1,7 @@
 'use client'
 import { useEffect } from 'react'
 import { useTracking } from '@/lib/useTracking'
+import { useBotFingerprint } from '@/lib/useBotFingerprint'
 
 // La página de detalle (page.tsx) es un Server Component estático
 // (revalidate=false) — no puede disparar eventos de tracking directamente.
@@ -20,11 +21,12 @@ export default function PromoViewTracker({
   discount?: number
 }) {
   const { track } = useTracking()
+  const botSuspected = useBotFingerprint()
 
   useEffect(() => {
-    track({ type: 'PROMO_VIEW', promoId, promoTitle, commerceName, categorySlug, discount })
+    track({ type: 'PROMO_VIEW', promoId, promoTitle, commerceName, categorySlug, discount, botSuspected })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [promoId])
+  }, [promoId, botSuspected])
 
   return null
 }

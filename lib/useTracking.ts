@@ -34,10 +34,10 @@ function getSessionId(): string {
 }
 
 type TrackEvent =
-  | { type: 'PROMO_VIEW';     promoId: string; promoTitle: string; commerceName: string; categorySlug: string; discount?: number }
+  | { type: 'PROMO_VIEW';     promoId: string; promoTitle: string; commerceName: string; categorySlug: string; discount?: number; botSuspected?: boolean }
   | { type: 'CATEGORY_CLICK'; categorySlug: string; categoryName: string; action: 'select' | 'deselect' }
   | { type: 'COMMERCE_SEARCH'; query: string }
-  | { type: 'COMMERCE_CLICK'; commerceName: string; source: 'dashboard' | 'filter' | 'detail_page' }
+  | { type: 'COMMERCE_CLICK'; commerceName: string; source: 'dashboard' | 'filter' | 'detail_page'; botSuspected?: boolean }
   | { type: 'FILTER_APPLY';   filterType: string; value: string }
   | { type: 'FOR_ME_TOGGLE';  value: boolean }
   | { type: 'TIME_FILTER';    value: 'today' | 'week' }

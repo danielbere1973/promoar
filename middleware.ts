@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
+import { createBotSignalNonce, verifyBotSignalNonce } from '@/lib/botNonce'
 
 // Rutas completamente públicas
 const PUBLIC_PATHS = [
@@ -67,6 +68,14 @@ const PUBLIC_PATHS = [
   '/api/banners/active',
   '/ahorro_interactivo',
   '/ahorro-interactivo',
+  // Trampa de honeypot (link oculto en fichas de detalle, nofollow +
+  // disallow en robots.txt) y endpoint de aviso de huella de bot — ambos
+  // manejados directo acá en el middleware (ver más abajo) porque necesitan
+  // leer/escribir `bannedIps`, que vive en memoria del Edge Runtime y no es
+  // compartible con un Route Handler normal (Node runtime aparte).
+  '/api/internal/trap',
+  '/api/bot-signal',
+  '/api/bot-signal/nonce',
 ]
 
 // Rutas solo para ADMIN
@@ -113,6 +122,31 @@ const RATE_LIMITED_PREFIXES = ['/promos/', '/comercios/', '/api/promos', '/api/s
 // fichas distintas y rebote 100%/tiempo nulo en GA.
 const RATE_LIMITED_DETAIL_PREFIXES = ['/promos/', '/comercios/']
 const RATE_LIMIT_WINDOW_MS = 60_000
+
+// ── LOG TEMPORAL 24H cache hit/miss por IP+UA+slug (27/12/2026, sacar después) ──
+// Pablo pidió saber cuántas visitas del bot detectado llegan a pegarle a Neon.
+// El middleware (acá) corre en CADA request real, incluso cuando la página
+// terminó sirviéndose desde el caché estático de Next.js (generateStaticParams +
+// revalidate=false) — por eso es el único lugar donde se puede ver IP/UA sin
+// forzar /promos/[slug] ni /comercios/[slug] a dynamic rendering (leer
+// headers()/IP dentro de esas páginas rompería su SSG/ISR, exactamente lo que
+// "no tocar el caché ya generado" pide evitar). El propio hit/miss real contra
+// Neon se loguea por separado dentro de lib/cache/detailFetchers.ts
+// ([cache-hit]/[cache-miss] <label> <slug>, sin IP/UA) — para saber qué IP
+// causó un miss puntual, correlacionar ambos logs de Vercel por slug + timestamp
+// cercano (no hay join en código, es deliberado: evita acoplar el Edge Runtime
+// al runtime de Node de las páginas).
+const DETAIL_IP_UA_LOG_ENABLED = true
+const DETAIL_IP_UA_LOG_UNTIL = new Date('2026-12-29T00:00:00Z').getTime()
+
+function logDetailRequestIpUa(req: NextRequest, pathname: string, ip: string) {
+  if (!DETAIL_IP_UA_LOG_ENABLED || Date.now() > DETAIL_IP_UA_LOG_UNTIL) return
+  const slug = pathname.split('/').filter(Boolean)[1] ?? ''
+  const userAgent = req.headers.get('user-agent') || ''
+  const ipMasked = ip === 'unknown' ? 'unknown' : ip.split('.').slice(0, 3).join('.') + '.x'
+  console.log(`[detail-request] path=${pathname} slug=${slug} ip=${ipMasked} ua=${JSON.stringify(userAgent)}`)
+}
+// ──────────────────────────────────────────────────────────────────────────────
 // Límites diferenciados por tipo de cliente:
 // - Navegadores reales en listado/búsqueda (/api/promos, /api/search): 60 req/min
 //   (permite búsquedas debounced, filtros rápidos y múltiples usuarios detrás de
@@ -148,6 +182,67 @@ function banIp(ip: string) {
       if (now > until) bannedIps.delete(key)
     })
   }
+}
+
+// ── Honeypot (27/12/2026) ────────────────────────────────────────────────
+// Link oculto (display:none, no visibility:hidden — algunos bots sí evalúan
+// visibility) inyectado en las fichas de detalle, con rel="nofollow" y
+// Disallow en robots.txt. Ningún humano ni crawler legítimo (Googlebot
+// respeta robots.txt + nofollow) llega nunca a pedir esta ruta — cualquier
+// request acá es, por definición, un bot ignorando ambas señales. Ban propio
+// de 15 minutos (no el BAN_DURATION_MS de 5 min de arriba, que es para
+// scrapers que exceden cuota de rate-limit, un caso menos concluyente que
+// "pisó la trampa") — ni tan corto que el bot vuelva a entrar enseguida con
+// la misma IP, ni tan largo como para castigar de más una IP compartida
+// (CGNAT) si el "bot" resultara ser, por error de implementación propia,
+// un crawler real que no está respetando robots.txt.
+const HONEYPOT_BAN_DURATION_MS = 15 * 60_000
+const HONEYPOT_TRAP_PATH = '/api/internal/trap'
+
+function banIpHoneypot(ip: string) {
+  bannedIps.set(ip, Date.now() + HONEYPOT_BAN_DURATION_MS)
+}
+
+// ── Huella de bot vía fingerprint de cliente (27/12/2026) ──────────────────
+// El servidor/Edge Middleware solo ve el User-Agent, nunca el viewport
+// real renderizado — un bot con UA de Chrome de escritorio pero viewport
+// 375x812 (dimensiones de iPhone) o navigator.webdriver===true solo se
+// puede detectar en el cliente. PromoViewTracker/CommerceViewTracker llaman
+// a POST /api/bot-signal (ver abajo) con un nonce firmado (lib/botNonce.ts)
+// cuando detectan el patrón — acá solo se registra la IP en un Set para que
+// el rate-limit de abajo pueda tratarla como "bot confirmado" aunque su UA
+// diga lo contrario. No es un ban: solo graba la sospecha un rato para que
+// el resto de esta request (y las próximas de la misma IP) hereden isLikelyBot=true.
+const BOT_SIGNAL_TTL_MS = 60 * 60_000 // 1h — ventana para que el resto del rate-limit trate la IP como bot
+const botSignaledIps = new Map<string, number>()
+
+function markBotSignaled(ip: string) {
+  botSignaledIps.set(ip, Date.now() + BOT_SIGNAL_TTL_MS)
+  if (botSignaledIps.size > 2000) {
+    const now = Date.now()
+    botSignaledIps.forEach((until, key) => {
+      if (now > until) botSignaledIps.delete(key)
+    })
+  }
+}
+
+function isBotSignaled(ip: string): boolean {
+  const until = botSignaledIps.get(ip)
+  if (!until) return false
+  if (Date.now() > until) {
+    botSignaledIps.delete(ip)
+    return false
+  }
+  return true
+}
+
+function getClientIp(req: NextRequest): string {
+  return (
+    req.headers.get('x-real-ip') ??
+    req.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() ??
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+    'unknown'
+  )
 }
 
 // Googlebot rota IPs dentro de 66.249.64.0/19 (y rangos similares para otros bots
@@ -229,6 +324,52 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next()
   }
 
+  // -1. Honeypot: cualquiera que pida esta ruta ignoró robots.txt Disallow
+  // y el rel="nofollow" del link oculto — ban directo de 15 minutos, antes
+  // de cualquier otra lógica (geo-block incluido: no importa de qué país
+  // venga, pisar la trampa ya es concluyente).
+  if (pathname === HONEYPOT_TRAP_PATH) {
+    const ip = getClientIp(req)
+    if (ip !== 'unknown') {
+      banIpHoneypot(ip)
+      console.log(`[honeypot] IP baneada 15min ip=${ip.split('.').slice(0, 3).join('.')}.x path=${pathname}`)
+    }
+    return new NextResponse(null, { status: 404 })
+  }
+
+  // -0.6. Nonce fresco para /api/bot-signal. OJO: no generar este nonce desde
+  // dentro de app/promos/[slug]/page.tsx ni app/comercios/[slug]/page.tsx —
+  // esas páginas son estáticas (generateStaticParams + revalidate=false), así
+  // que un nonce creado en su render body quedaría horneado en el HTML
+  // cacheado y expiraría (TTL 10min) para casi todos los visitantes reales
+  // que reciben esa copia cacheada. Por eso el nonce se pide acá, en un
+  // endpoint propio que corre en cada visita real (nunca cacheado), desde el
+  // cliente (useBotFingerprint) al montar.
+  if (pathname === '/api/bot-signal/nonce' && req.method === 'GET') {
+    return NextResponse.json({ nonce: createBotSignalNonce() })
+  }
+
+  // -0.5. Aviso de huella de bot desde el cliente (viewport imposible para el
+  // UA declarado, o navigator.webdriver===true) — requiere nonce firmado
+  // válido (ver lib/botNonce.ts) para evitar que cualquiera reporte una IP
+  // ajena. No banea: solo marca la IP como "bot confirmado" para que el
+  // rate-limit de abajo la trate con el límite estricto aunque su UA diga
+  // que es un navegador real.
+  if (pathname === '/api/bot-signal' && req.method === 'POST') {
+    const ip = getClientIp(req)
+    let nonce: string | null = null
+    try {
+      const body = await req.json()
+      nonce = typeof body?.nonce === 'string' ? body.nonce : null
+    } catch {}
+    if (verifyBotSignalNonce(nonce) && ip !== 'unknown') {
+      markBotSignaled(ip)
+      console.log(`[bot-signal] IP marcada ip=${ip.split('.').slice(0, 3).join('.')}.x`)
+      return NextResponse.json({ ok: true })
+    }
+    return NextResponse.json({ ok: false }, { status: 401 })
+  }
+
   // 0. Restringir tráfico fuera de Argentina (reduce compute-hours de bots/scrapers
   // extranjeros que disparan queries a la DB en SSR) — excepto crawlers de buscadores
   // legítimos, que necesitamos para SEO, y las rutas de auth/estáticas ya filtradas arriba.
@@ -282,9 +423,15 @@ export async function middleware(req: NextRequest) {
       req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
       'unknown'
     const userAgent = req.headers.get('user-agent') || ''
-    const isLikelyBot = !BROWSER_UA.test(userAgent)
+    // isBotSignaled: UA de navegador real pero viewport/navigator.webdriver
+    // denunciado por el cliente vía /api/bot-signal — tratarlo igual que un
+    // UA sin pinta de navegador (límite estricto, banjeable).
+    const isLikelyBot = !BROWSER_UA.test(userAgent) || isBotSignaled(ip)
     const isAllowedBotUA = ALLOWED_BOT_UA.test(userAgent)
     const isDetailRoute = RATE_LIMITED_DETAIL_PREFIXES.some(p => pathname.startsWith(p))
+    if (isDetailRoute) {
+      logDetailRequestIpUa(req, pathname, ip)
+    }
     if (process.env.DEBUG_TRAFFIC) {
       const ipMaskedRL = ip === 'unknown' ? 'unknown' : ip.split('.').slice(0, 3).join('.') + '.x'
       console.log(`[rate-limit-debug] ip=${ipMaskedRL} bot=${isLikelyBot} path=${pathname} ua="${userAgent.slice(0, 60)}"`)
