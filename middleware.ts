@@ -91,6 +91,52 @@ const ADMIN_PATHS = ['/admin', '/api/admin']
 // /promos/[slug] y /comercios/[slug] con UA que el rate-limit clasificaba como humano.
 const ALLOWED_BOT_UA = /googlebot|google-|googleother|-google|chrome-lighthouse|applebot/i
 
+// ── Verificación de IP para bots permitidos (29/12/2026) ───────────────────
+// ALLOWED_BOT_UA solo mira el header User-Agent, que el cliente declara sin
+// ninguna prueba — cualquier scraper puede mandar
+// "Mozilla/5.0 (compatible; Googlebot/2.1; ...)" sin ser Google y así saltarse
+// el geo-block completo (detectado 29/12/2026: tráfico de Europa/Asia en GA
+// con patrón de scraping — 0s de engagement, sin scroll — que solo podía haber
+// pasado el 403 declarándose como uno de estos bots). Google/Apple no dan una
+// forma de validar esto en el Edge Runtime sin DNS (no disponible acá), así
+// que se valida contra los bloques de IP publicados de cada uno. Cualquier
+// request cuyo UA diga ser uno de estos bots pero cuya IP no caiga en su
+// rango real se trata como impostor (sigue el camino normal del geo-block).
+// Bloques:
+// - 66.249.64.0/19: rango principal de Googlebot (confirmado por captura de
+//   Vercel Bot Management 29/12/2026 — todas las IPs verificadas de Google
+//   caen acá).
+// - 17.0.0.0/8: todo el rango de Apple, usado por Applebot.
+function ipToInt(ip: string): number | null {
+  const parts = ip.split('.').map(Number)
+  if (parts.length !== 4 || parts.some(p => Number.isNaN(p) || p < 0 || p > 255)) return null
+  return ((parts[0] << 24) >>> 0) + (parts[1] << 16) + (parts[2] << 8) + parts[3]
+}
+
+function ipInCidr(ip: string, cidr: string): boolean {
+  const [range, bitsStr] = cidr.split('/')
+  const bits = Number(bitsStr)
+  const ipInt = ipToInt(ip)
+  const rangeInt = ipToInt(range)
+  if (ipInt === null || rangeInt === null) return false
+  const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0
+  return (ipInt & mask) === (rangeInt & mask)
+}
+
+const GOOGLEBOT_CIDRS = ['66.249.64.0/19']
+const APPLEBOT_CIDRS = ['17.0.0.0/8']
+
+function isVerifiedBotIp(userAgent: string, ip: string): boolean {
+  if (ip === 'unknown') return false
+  if (/applebot/i.test(userAgent)) {
+    return APPLEBOT_CIDRS.some(cidr => ipInCidr(ip, cidr))
+  }
+  // googlebot, google-, googleother, -google, chrome-lighthouse (Lighthouse
+  // corre vía PageSpeed Insights, infraestructura de Google) — todos bajo el
+  // mismo rango verificado.
+  return GOOGLEBOT_CIDRS.some(cidr => ipInCidr(ip, cidr))
+}
+
 // ── INSTRUMENTACIÓN TEMPORAL RFC-003 (18-19/7/2026) ──────────────────────────
 // Objetivo: medir distribución real de tráfico por ruta pública SSR antes de decidir
 // dónde extender el cache de RFC-002. Solo logging, no cambia rate-limit ni caché ni
@@ -432,7 +478,10 @@ export async function middleware(req: NextRequest) {
     const isInternalAuth = req.headers.get('Authorization') === `Bearer ${process.env.VTEX_SESSION_SECRET}`
     const country = req.geo?.country ?? req.headers.get('x-vercel-ip-country')
     const userAgent = req.headers.get('user-agent') || ''
-    const isAllowedBot = ALLOWED_BOT_UA.test(userAgent)
+    const geoBlockIp = getClientIp(req)
+    // UA que dice ser un bot permitido, pero cuya IP no verifica contra el
+    // rango real de ese bot, se trata como impostor — no exime del geo-block.
+    const isAllowedBot = ALLOWED_BOT_UA.test(userAgent) && isVerifiedBotIp(userAgent, geoBlockIp)
 
     // Si es auth interna (scripts), salteamos el bloqueo. Tener sesión ya NO exime.
     if (country && country !== 'AR' && !isAllowedBot && !isInternalAuth) {
@@ -470,7 +519,10 @@ export async function middleware(req: NextRequest) {
     // denunciado por el cliente vía /api/bot-signal — tratarlo igual que un
     // UA sin pinta de navegador (límite estricto, banjeable).
     const isLikelyBot = !BROWSER_UA.test(userAgent) || isBotSignaled(ip)
-    const isAllowedBotUA = ALLOWED_BOT_UA.test(userAgent)
+    // Mismo chequeo de IP verificada que el geo-block (ver sección "0."): un UA
+    // que dice ser Googlebot/Applebot pero cuya IP no cae en su rango real no
+    // debe recibir el límite laxo de isGooglebotRateLimited.
+    const isAllowedBotUA = ALLOWED_BOT_UA.test(userAgent) && isVerifiedBotIp(userAgent, ip)
     const isDetailRoute = RATE_LIMITED_DETAIL_PREFIXES.some(p => pathname.startsWith(p))
     if (isDetailRoute) {
       logDetailRequestIpUa(req, pathname, ip)
