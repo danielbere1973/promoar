@@ -245,8 +245,8 @@ function isBanned(ip: string): boolean {
   return true
 }
 
-function banIp(ip: string) {
-  bannedIps.set(ip, Date.now() + BAN_DURATION_MS)
+function banIp(ip: string, durationMs: number = BAN_DURATION_MS) {
+  bannedIps.set(ip, Date.now() + durationMs)
   if (bannedIps.size > 2000) {
     const now = Date.now()
     bannedIps.forEach((until, key) => {
@@ -254,6 +254,38 @@ function banIp(ip: string) {
     })
   }
 }
+
+// ── Contador de slugs distintos por IP en ventana larga (29/12/2026) ───────
+// RATE_LIMIT_BROWSER_DETAIL_MAX (10/min) frena ráfagas, pero un scraper que
+// pacea por debajo de eso (ej. 1 slug cada 7-8seg, ~8/min sostenido) nunca lo
+// dispara, y puede recorrer cientos de fichas distintas en una sola sesión
+// larga sin levantar sospecha minuto a minuto. Ningún usuario real navega a
+// mano decenas de fichas de detalle *distintas* en una ventana de horas — la
+// cantidad de slugs únicos vistos por la misma IP en esa ventana es la señal,
+// no la velocidad. Ventana de 3h, umbral generoso (60 slugs distintos) para
+// no castigar a alguien que de verdad compara muchas promos un rato largo.
+const DISTINCT_SLUG_WINDOW_MS = 3 * 60 * 60_000
+const DISTINCT_SLUG_MAX = 60
+const DISTINCT_SLUG_BAN_DURATION_MS = 30 * 60_000
+const distinctSlugsByIp = new Map<string, { slugs: Set<string>; windowStart: number }>()
+
+function isDistinctSlugAbuse(ip: string, slug: string): boolean {
+  if (ip === 'unknown' || !slug) return false
+  const now = Date.now()
+  const entry = distinctSlugsByIp.get(ip)
+  if (!entry || now - entry.windowStart > DISTINCT_SLUG_WINDOW_MS) {
+    distinctSlugsByIp.set(ip, { slugs: new Set([slug]), windowStart: now })
+    return false
+  }
+  entry.slugs.add(slug)
+  if (distinctSlugsByIp.size > 5000) {
+    distinctSlugsByIp.forEach((v, key) => {
+      if (now - v.windowStart > DISTINCT_SLUG_WINDOW_MS) distinctSlugsByIp.delete(key)
+    })
+  }
+  return entry.slugs.size > DISTINCT_SLUG_MAX
+}
+// ──────────────────────────────────────────────────────────────────────────
 
 // ── Honeypot (27/12/2026) ────────────────────────────────────────────────
 // Link oculto (display:none, no visibility:hidden — algunos bots sí evalúan
@@ -526,6 +558,18 @@ export async function middleware(req: NextRequest) {
     const isDetailRoute = RATE_LIMITED_DETAIL_PREFIXES.some(p => pathname.startsWith(p))
     if (isDetailRoute) {
       logDetailRequestIpUa(req, pathname, ip)
+      // Scraper pausado por debajo del límite por minuto, pero recorriendo
+      // muchísimos slugs distintos en una ventana larga (ver sección arriba).
+      // Se evalúa antes del límite por minuto: no depende de una ráfaga actual.
+      if (!isAllowedBotUA && ip !== 'unknown') {
+        const slug = pathname.split('/').filter(Boolean)[1] ?? ''
+        if (isDistinctSlugAbuse(ip, slug)) {
+          banIp(ip, DISTINCT_SLUG_BAN_DURATION_MS)
+          console.log(`[distinct-slug-abuse] IP baneada 30min ip=${ip.split('.').slice(0, 3).join('.')}.x path=${pathname}`)
+          recordDetailTraffic('blocked')
+          return new NextResponse('Too Many Requests', { status: 429 })
+        }
+      }
     }
     if (process.env.DEBUG_TRAFFIC) {
       const ipMaskedRL = ip === 'unknown' ? 'unknown' : ip.split('.').slice(0, 3).join('.') + '.x'
