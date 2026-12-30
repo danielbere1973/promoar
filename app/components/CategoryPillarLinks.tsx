@@ -15,7 +15,7 @@ const getCachedPriorityCategories = unstable_cache(
     select: { name: true, slug: true, icon: true },
   }),
   ['category-pillar-links-priority'],
-  { tags: [PROMOS_PUBLIC_TAG], revalidate: 600 },
+  { tags: [PROMOS_PUBLIC_TAG], revalidate: 21600 },
 )
 
 export default async function CategoryPillarLinks() {
