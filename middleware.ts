@@ -184,7 +184,7 @@ const RATE_LIMIT_WINDOW_MS = 60_000
 // cercano (no hay join en código, es deliberado: evita acoplar el Edge Runtime
 // al runtime de Node de las páginas).
 const DETAIL_IP_UA_LOG_ENABLED = true
-const DETAIL_IP_UA_LOG_UNTIL = new Date('2026-12-29T00:00:00Z').getTime()
+const DETAIL_IP_UA_LOG_UNTIL = new Date('2027-01-15T00:00:00Z').getTime()
 
 function logDetailRequestIpUa(req: NextRequest, pathname: string, ip: string) {
   if (!DETAIL_IP_UA_LOG_ENABLED || Date.now() > DETAIL_IP_UA_LOG_UNTIL) return
