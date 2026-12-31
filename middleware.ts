@@ -384,6 +384,37 @@ function isGooglebotRateLimited(pathname: string): boolean {
   return googlebotHits.length > GOOGLEBOT_RATE_LIMIT_MAX
 }
 
+// ── Contador agregado (no por IP) de tráfico anónimo en fichas de detalle
+// (30/12/2026) ───────────────────────────────────────────────────────────
+// isDistinctSlugAbuse y el rate-limit por IP de arriba asumen que un mismo
+// atacante mantiene una IP el tiempo suficiente para acumular señal. Un
+// scraper que rota de IP con la frecuencia suficiente (confirmado por Daniel:
+// headless Chrome con viewport normal — no dispara useBotFingerprint —,
+// alternando regiones de Vercel pdx1/gru1, geo-IP indistinguible de AR) nunca
+// cruza ningún umbral por-IP porque cada IP individual hace pocos requests
+// antes de rotar. Mismo problema de fondo que ya resolvió
+// isGooglebotRateLimited para el crawl legítimo de Google (que también rota
+// IPs dentro de su rango) — se reusa el mismo patrón: contar en agregado,
+// sin IP, pero acá aplicado a tráfico NO verificado como bot bueno (todo lo
+// que no sea Googlebot/Applebot con IP verificada), ya que cualquier IP
+// rotation agresiva sobre /promos/[slug] o /comercios/[slug] que no sea un
+// crawler de buscador legítimo es en sí misma la señal de abuso.
+// Umbral generoso (300/min ~ 5/seg sostenido) para cubrir picos reales de
+// tráfico simultáneo (ej. un posteo viral) sin frenar usuarios genuinos —
+// muy por encima de lo que un día normal genera hoy (ver detailTrafficStats),
+// pero muy por debajo de lo que un scraper con IP rotation necesita para
+// recorrer cientos de slugs en poco tiempo.
+const ANON_DETAIL_RATE_LIMIT_WINDOW_MS = 60_000
+const ANON_DETAIL_RATE_LIMIT_MAX = 300
+let anonDetailHits: number[] = []
+
+function isAnonDetailRateLimited(): boolean {
+  const now = Date.now()
+  anonDetailHits = anonDetailHits.filter(t => now - t < ANON_DETAIL_RATE_LIMIT_WINDOW_MS)
+  anonDetailHits.push(now)
+  return anonDetailHits.length > ANON_DETAIL_RATE_LIMIT_MAX
+}
+
 // User-Agents típicos de navegador real. Un cliente sin UA de navegador (script/curl/bot
 // sin identificarse, salvo los bots de búsqueda ya permitidos arriba) pegando a estas rutas
 // es en sí mismo una señal fuerte de scraping — se le aplica un límite mucho más estricto.
@@ -569,6 +600,14 @@ export async function middleware(req: NextRequest) {
           recordDetailTraffic('blocked')
           return new NextResponse('Too Many Requests', { status: 429 })
         }
+      }
+      // Contador agregado (sin IP) — ver nota en isAnonDetailRateLimited.
+      // No aplica a bots verificados buenos (Googlebot/Applebot real), que ya
+      // tienen su propio contador agregado más arriba.
+      if (!isAllowedBotUA && isAnonDetailRateLimited()) {
+        console.log(`[anon-detail-rate-limit] corte agregado activado path=${pathname}`)
+        recordDetailTraffic('blocked')
+        return new NextResponse('Too Many Requests', { status: 429 })
       }
     }
     if (process.env.DEBUG_TRAFFIC) {
