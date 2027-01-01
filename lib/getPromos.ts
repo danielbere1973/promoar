@@ -1650,7 +1650,9 @@ export async function getPromosData(params: PromoQueryParams, email?: string | n
   if (useCandidates) {
     perf.totalMs = Date.now() - perfStart
     perf.recommendationsCount = orderedPromos.length
-    console.log(`[candidate-selection] ${JSON.stringify(perf)}`)
+    if (process.env.DEBUG_CANDIDATE_SELECTION) {
+      console.log(`[candidate-selection] ${JSON.stringify(perf)}`)
+    }
     return { promos: orderedPromos, totalCount, hasMore: hasMoreCalculated, perf, profileIncomplete }
   }
 
