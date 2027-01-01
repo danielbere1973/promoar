@@ -43,7 +43,7 @@
 
 import { Scraper, ScrapedPromo, CardNetworkWithType } from './types';
 
-const SLOTS_API  = 'https://rewards-handler.playdigital.com.ar/slots/';
+const SLOTS_API  = 'https://rewards-handler.playdigital.com.ar/slots';
 const STORES_API = 'https://map-handler.playdigital.com.ar/stores';
 // UUID fijo de Banco Macro en las APIs de playdigital — confirmado constante entre
 // promos distintas en reconnaissance en vivo.

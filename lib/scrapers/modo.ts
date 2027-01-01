@@ -309,13 +309,34 @@ function extractStoreName(card: ModoCard): string {
 
 // ─── Fetch individual promo (solo cap + bcra_code de bancos) ──────────────────
 
+function sleep(ms: number) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
+async function getWithRetry(url: string, headers: Record<string, string>, timeout: number, maxRetries = 3) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await axios.get(url, { headers, timeout });
+    } catch (e: any) {
+      const status = e?.response?.status;
+      if (status === 429 && attempt < maxRetries) {
+        const retryAfterHeader = e.response.headers?.['retry-after'];
+        const retryAfterMs = retryAfterHeader ? parseFloat(retryAfterHeader) * 1000 : NaN;
+        const backoffMs = !isNaN(retryAfterMs) ? retryAfterMs : 1000 * 2 ** attempt;
+        console.log(`[MODO] 429 en ${url}, reintentando en ${backoffMs}ms (intento ${attempt + 1}/${maxRetries})`);
+        await sleep(backoffMs);
+        continue;
+      }
+      throw e;
+    }
+  }
+  throw new Error('unreachable');
+}
+
 async function fetchCapAndBanks(promoUrl: string, slug: string): Promise<CapDetails> {
   const result: CapDetails = { cap: null, capUnlimited: false, capPeriod: null, banks: [], cardNetworks: [], paymentChannels: [], legalText: '', minPurchase: null, stackable: null };
   try {
-    const { data: html } = await axios.get(promoUrl, {
-      headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'text/html' },
-      timeout: 10000,
-    });
+    const { data: html } = await getWithRetry(promoUrl, { 'User-Agent': 'Mozilla/5.0', 'Accept': 'text/html' }, 10000);
 
     // Prioridad: cap_amount_period (mensual) > cap_amount (genérico) > cap_transaction (por transacción)
     const capPeriodMatch    = html.match(/\\"cap_amount_period\\":\s*(\d+(?:\.\d+)?)/);
@@ -376,10 +397,7 @@ async function fetchCapAndBanks(promoUrl: string, slug: string): Promise<CapDeta
     if (result.banks.length === 0) {
       try {
         const banksUrl = `${PROMO_BASE_URL}/api/rewards/v2/benefit/${slug}/banks`;
-        const { data: banksData } = await axios.get(banksUrl, {
-          headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json' },
-          timeout: 10000,
-        });
+        const { data: banksData } = await getWithRetry(banksUrl, { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json' }, 10000);
         for (const bank of banksData?.banks ?? []) {
           if (bank.name) result.banks.push({ name: bank.name, bcraCode: bank.bcra_code });
         }
@@ -548,8 +566,9 @@ export const ModoScraper: Scraper = {
       return true;
     });
 
-    // Fetch cap+banks en paralelo (lotes de 10)
-    const CAP_BATCH = 10;
+    // Fetch cap+banks en paralelo (lotes chicos + pausa entre lotes para evitar 429)
+    const CAP_BATCH = 4;
+    const BATCH_DELAY_MS = 500;
     const capDetailsMap = new Map<string, CapDetails>();
     for (let i = 0; i < cardsWithDiscount.length; i += CAP_BATCH) {
       const batch = cardsWithDiscount.slice(i, i + CAP_BATCH);
@@ -558,6 +577,7 @@ export const ModoScraper: Scraper = {
       );
       batch.forEach((card, j) => capDetailsMap.set(card.slug, results[j]));
       console.log(`[MODO] Cap fetch ${Math.min(i + CAP_BATCH, cardsWithDiscount.length)}/${cardsWithDiscount.length}`);
+      if (i + CAP_BATCH < cardsWithDiscount.length) await sleep(BATCH_DELAY_MS);
     }
 
     for (const card of cardsWithDiscount) {
