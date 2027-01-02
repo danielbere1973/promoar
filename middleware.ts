@@ -190,8 +190,10 @@ function logDetailRequestIpUa(req: NextRequest, pathname: string, ip: string) {
   if (!DETAIL_IP_UA_LOG_ENABLED || Date.now() > DETAIL_IP_UA_LOG_UNTIL) return
   const slug = pathname.split('/').filter(Boolean)[1] ?? ''
   const userAgent = req.headers.get('user-agent') || ''
+  const referer = req.headers.get('referer') || ''
+  const ja4 = req.headers.get('x-vercel-ja4-digest') || 'unknown'
   const ipMasked = ip === 'unknown' ? 'unknown' : ip.split('.').slice(0, 3).join('.') + '.x'
-  console.log(`[detail-request] path=${pathname} slug=${slug} ip=${ipMasked} ua=${JSON.stringify(userAgent)}`)
+  console.log(`[detail-request] path=${pathname} slug=${slug} ip=${ipMasked} ja4=${ja4} referer=${JSON.stringify(referer)} ua=${JSON.stringify(userAgent)}`)
 }
 // ──────────────────────────────────────────────────────────────────────────────
 
